@@ -1,0 +1,11 @@
+# Funções do jogo trocadas por funções do runtime (Death Note: Kira Game, A6DJ).
+# Formato: <módulo> <endereço> <função C> [wrap]. Chamadas e a tabela de dispatch usam a função do runtime.
+# Com `wrap`, a função do jogo continua recompilada com o nome de sempre, pra função do runtime chamar.
+
+# Troca de contexto de threads do NitroSDK: salva e restaura registradores de um jeito que não existe em C.
+# Viram trocas de corrotina no runtime. Confirmadas pela disassembly: 0x020053ac guarda o CPSR e faz
+# stm {r0-lr}; 0x020053f8 faz ldm {r0-lr}^ e subs pc, lr, #4. As duas chamam o salvamento do divisor/raiz
+# em 0x0200a66c e 0x0200a6ac (no Chrono Trigger DS: 0x02010d18 e 0x02010d58).
+main 020053ac rt_os_save_context
+main 020053f8 rt_os_load_context
+itcm 01ff8058 rt_os_irq_thread_switch

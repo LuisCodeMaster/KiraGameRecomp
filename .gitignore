@@ -1,0 +1,11 @@
+# Nada derivado da ROM vai pro repositório: é tudo gerado no PC de cada pessoa.
+*.nds
+*.sav
+*.ml[0-9]
+rom/
+extract/
+config/
+gen/
+build/
+__pycache__/
+*.o

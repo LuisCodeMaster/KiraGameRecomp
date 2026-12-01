@@ -1,0 +1,2 @@
+# Código extra que o jogo copia pra outros lugares da memória e roda de lá (formato do Egg of Time).
+# Nenhum encontrado no Kira Game até agora.
