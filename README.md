@@ -81,7 +81,7 @@ No Windows, o caminho é o mesmo do Egg of Time (llvm-mingw e SDL3); um guia pr�
 | Toque na tela | Funciona (menus e avanço das falas) |
 | 3D com texturas (os retratos) | **Feito**: os sete formatos de textura do DS; retratos, menus e abertura aparecem |
 | Iluminação 3D | Aproximada (cor do material, sem direção da luz) |
-| ROM traduzida (inglês AGT, PT-BR) | **Feito**: `preparar.py --original`; testado com a tradução PT-BR até a história |
+| ROM traduzida (inglês AGT, PT-BR) | **Feito**: `preparar.py --original`; testado com o patch v1.3 da AGT e com a tradução PT-BR até a história |
 | 3D em alta resolução | **Feito**: até 4x, texturas suaves e pacote de texturas HD |
 | Som | O driver de som do Egg of Time carrega o áudio do jogo (53 sequências); falta ouvir e conferir |
 | Jogo do começo ao fim | A testar |
