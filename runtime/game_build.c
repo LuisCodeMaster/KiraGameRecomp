@@ -38,9 +38,7 @@
 #define DEFAULT_ROM "rom/dn1.nds" /* Kira Game Recomp */
 /* The versions of the game the recompiler has a config for (config/, config/regions): their unmodified dumps. */
 static const char *const ROM_SHA1[] = {
-    "11f9e8204e484eab42181b210c9f214584be75bf", /* USA, YQUE */
-    "a6c69d789a6f2e31b27fba950423bea3c2f30a37", /* Europe, YQUP */
-    "afc91a3f1f6c1bd02845b76416239e4dabfae19f", /* Japan, YQUJ */
+    "b99f1417c8c1302827deef7a8fbb8a76aca55fd5", /* Death Note: Kira Game, Japão, A6DJ (CRC32 144938EA) */
 };
 #ifdef _WIN32
 #define GAME_LIBRARY "game/eggoftime_game.dll"
@@ -165,7 +163,7 @@ static void SDLCALL on_pick(void *user, const char *const *files, int filter) {
 /* Asks for the ROM file and loads it; 0 if the window was closed. */
 static int pick_rom(void) {
     static const SDL_DialogFileFilter filter = {"Nintendo DS ROM (*.nds)", "nds"};
-    static const char *const ask[] = {"Egg of Time", "Choose your Chrono Trigger ROM", "(a .nds file)"};
+    static const char *const ask[] = {"Kira Game Recomp", "Choose your Death Note: Kira Game ROM", "(a .nds file)"};
     for (;;) {
         SDL_SetAtomicInt(&picked, 0);
         SDL_ShowOpenFileDialog(on_pick, NULL, NULL, &filter, 1, NULL, false);
@@ -190,9 +188,9 @@ static int load_rom(const char *rom_arg, int release) {
     if (!release) {
         if (!ok) {
             char msg[1200];
-            snprintf(msg, sizeof msg, "Cannot load the ROM '%s'.\nUsage: \"Egg of Time\" [path/to/rom.nds]", rom);
+            snprintf(msg, sizeof msg, "Cannot load the ROM '%s'.\nUsage: KiraGameRecomp [path/to/rom.nds]", rom);
             fprintf(stderr, "%s\n", msg);
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Egg of Time", msg, NULL);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kira Game Recomp", msg, NULL);
         }
         return ok;
     }
@@ -203,8 +201,8 @@ static int load_rom(const char *rom_arg, int release) {
         for (size_t i = 0; i < SDL_arraysize(ROM_SHA1); i++) known |= !strcmp(rom_sha, ROM_SHA1[i]);
         if (known) break;
         rt_log("rom: SHA-1 %s is not a known dump (game code %s)", rom_sha, rt_rom.code);
-        static const char *const wrong[] = {"This is not the right ROM", "Egg of Time needs Chrono Trigger for the DS",
-                                            "(USA, Europe or Japan), an unmodified dump.",
+        static const char *const wrong[] = {"This is not the right ROM", "Kira Game Recomp needs Death Note: Kira Game",
+                                            "(DS, Japan), an unmodified dump.",
                                             "Press a key to choose another file, or Esc to quit."};
         if (!wait_key(wrong, 4)) return 0;
         ok = 0;
@@ -491,7 +489,7 @@ static int build(const char *log_path, const char *rom_path) {
             snprintf(count, sizeof count, "%d / %d", SDL_GetAtomicInt(&b.compiled), b.source_count);
             progress = 0.15f + 0.8f * (float)SDL_GetAtomicInt(&b.compiled) / (float)b.source_count;
         }
-        const char *lines[] = {"Building Egg of Time from your ROM", "(first start only; this takes a few minutes)", "",
+        const char *lines[] = {"Building Kira Game Recomp from your ROM", "(first start only; this takes a few minutes)", "",
                                step, count};
         show(lines, 5, progress);
         SDL_Delay(33);
@@ -509,7 +507,7 @@ static int build(const char *log_path, const char *rom_path) {
     if (SDL_GetAtomicInt(&b.failed)) {
         char msg[1400];
         snprintf(msg, sizeof msg, "Building the game failed.\nThe details are in %s", log_path);
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Egg of Time", msg, NULL);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kira Game Recomp", msg, NULL);
         return 0;
     }
     return 1;
@@ -539,7 +537,7 @@ int game_build_prepare(const char *rom_arg) {
             snprintf(msg, sizeof msg, "A translation patch in mods/translation could not be applied.\n\n%s", err);
             fprintf(stderr, "%s\n", msg);
             rt_log("translation: %s", err);
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Egg of Time", msg, NULL);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kira Game Recomp", msg, NULL);
             return 0;
         }
         char patched_sha[41];
@@ -568,7 +566,7 @@ int game_build_prepare(const char *rom_arg) {
                     char msg[1400];
                     snprintf(msg, sizeof msg, "Cannot write %s: %s", patched_file, SDL_GetError());
                     fprintf(stderr, "%s\n", msg);
-                    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Egg of Time", msg, NULL);
+                    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kira Game Recomp", msg, NULL);
                     return 0;
                 }
                 rom_file = patched_file;
@@ -584,7 +582,7 @@ int game_build_prepare(const char *rom_arg) {
         char msg[1400];
         snprintf(msg, sizeof msg, "Cannot load the game code (%s):\n%s", lib, error);
         fprintf(stderr, "%s\n", msg);
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Egg of Time", msg, NULL);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Kira Game Recomp", msg, NULL);
         return 0;
     }
     return 1;

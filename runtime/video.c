@@ -26,6 +26,9 @@ enum { BANK_A, BANK_B, BANK_C, BANK_D, BANK_E, BANK_F, BANK_G, BANK_H, BANK_I };
 
 static uint8_t *abg[32], *bbg[8], *aobj[16], *bobj[8], *lcdc[41];
 static uint8_t *abg_ext[4], *bbg_ext[4], *aobj_ext, *bobj_ext;
+/* 3D textures (Kira Game Recomp): four 128 KB texture image slots (banks A-D, MST 3) and six 16 KB texture
+ * palette slots (banks E, F, G, MST 3), in 16 KB pages. */
+static uint8_t *tex_img[32], *tex_pal[6];
 
 static void map(uint8_t **table, unsigned table_pages, uint32_t region_off, int bank) {
     for (uint32_t k = 0; k < banks[bank].size / PAGE; k++) {
@@ -39,6 +42,7 @@ void video_vramcnt_written(void) {
     memset(bobj, 0, sizeof bobj); memset(lcdc, 0, sizeof lcdc);
     memset(abg_ext, 0, sizeof abg_ext); memset(bbg_ext, 0, sizeof bbg_ext);
     aobj_ext = bobj_ext = NULL;
+    memset(tex_img, 0, sizeof tex_img); memset(tex_pal, 0, sizeof tex_pal);
     for (int b = 0; b < 9; b++) {
         uint8_t cnt = rt_io[banks[b].cnt_reg];
         if (!(cnt & 0x80)) continue;
@@ -51,12 +55,14 @@ void video_vramcnt_written(void) {
             else if (mst == 2 && b <= BANK_B) map(aobj, 16, 0x20000u * (ofs & 1), b);
             else if (mst == 4 && b == BANK_C) map(bbg, 8, 0, b);
             else if (mst == 4 && b == BANK_D) map(bobj, 8, 0, b);
-            /* mst 3: texture slot (3D, later); C/D mst 2: ARM7 WRAM */
+            else if (mst == 3) map(tex_img, 32, 0x20000u * ofs, b);
+            /* C/D mst 2: ARM7 WRAM */
             break;
         case BANK_E:
             if (mst == 1) map(abg, 32, 0, b);
             else if (mst == 2) map(aobj, 16, 0, b);
             else if (mst == 4) for (int i = 0; i < 4; i++) abg_ext[i] = mem + 0x2000 * i;
+            else if (mst == 3) for (int i = 0; i < 4; i++) tex_pal[i] = mem + 0x4000 * i;
             break;
         case BANK_F: case BANK_G: {
             uint32_t off = 0x4000u * (ofs & 1) + 0x10000u * (ofs >> 1);
@@ -64,6 +70,7 @@ void video_vramcnt_written(void) {
             else if (mst == 2) map(aobj, 16, off, b);
             else if (mst == 4) { abg_ext[(ofs & 1) * 2] = mem; abg_ext[(ofs & 1) * 2 + 1] = mem + 0x2000; }
             else if (mst == 5) aobj_ext = mem;
+            else if (mst == 3 && off / 0x4000u < 6) tex_pal[off / 0x4000u] = mem;
             break;
         }
         case BANK_H:
@@ -77,6 +84,16 @@ void video_vramcnt_written(void) {
             break;
         }
     }
+}
+
+const uint8_t *video_tex_ptr(uint32_t off) {
+    uint8_t *p = off < 0x80000u ? tex_img[off >> PAGE_SHIFT] : NULL;
+    return p ? p + (off & (PAGE - 1)) : NULL;
+}
+
+const uint8_t *video_texpal_ptr(uint32_t off) {
+    uint8_t *p = off < 0x18000u ? tex_pal[off >> PAGE_SHIFT] : NULL;
+    return p ? p + (off & (PAGE - 1)) : NULL;
 }
 
 uint8_t *video_vram_ptr(uint32_t addr) {

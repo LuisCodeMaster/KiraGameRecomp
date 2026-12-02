@@ -73,7 +73,7 @@ static const char *pad_ini_name(int pad) {
 static void save(void) {
     FILE *f = fopen(ini_path, "w");
     if (!f) return;
-    fprintf(f, "# Egg of Time controls (System Settings > Controls): SDL key and gamepad button names, or none\n");
+    fprintf(f, "# Kira Game Recomp controls (System Settings > Controls): SDL key and gamepad button names, or none\n");
     for (int i = 0; i < CTL_COUNT; i++) {
         const char *k = binds[i].key != SDL_SCANCODE_UNKNOWN ? SDL_GetScancodeName(binds[i].key) : "";
         fprintf(f, "key.%s = %s\n", actions[i].ini, *k ? k : "none");

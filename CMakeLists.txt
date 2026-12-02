@@ -24,6 +24,11 @@ if(NOT SDL3_FOUND)
     FetchContent_MakeAvailable(SDL3)
 endif()
 
+# Kira Game Recomp: as partes do Egg of Time que usam FFmpeg (cutscenes em vídeo, músicas e sons substituídos por
+# arquivos) e RetroAchievements (rcheevos + libcurl) ficam de fora por padrão; runtime/kira_stubs.c as substitui.
+# Ligue KIRA_EXTRAS pra compilar com elas (precisa do FFmpeg e do libcurl).
+option(KIRA_EXTRAS "Compilar com FFmpeg e RetroAchievements (partes do Egg of Time)" OFF)
+if(KIRA_EXTRAS)
 # FFmpeg (libavformat, libavcodec, libavutil, libswscale, libswresample) plays the replacement cutscenes of movie
 # mods (runtime/movie.c): Windows, a shared build's folder in CMAKE_PREFIX_PATH (its DLLs are copied next to the
 # executable); macOS, Homebrew; Linux, the distro's development packages.
@@ -58,12 +63,15 @@ if(WIN32)
     target_link_libraries(rcheevos PUBLIC -l:libwinpthread.a)
 endif()
 
+endif()
+
 # The version the runtime gives RetroAchievements (its user agent); releases set it to their tag.
 set(EGG_VERSION "dev" CACHE STRING "Version of this build")
 
 set(RUNTIME_SOURCES
     runtime/main.c
     runtime/boot.c
+    runtime/kira_stubs.c
     runtime/controls.c
     runtime/cpu.c
     runtime/display.c
@@ -125,6 +133,11 @@ endif()
 # (runtime/game_build.c, scripts/package.py).
 option(EGG_RUNTIME_ONLY "Build only the runtime executable (CI, releases)" OFF)
 
+if(KIRA_EXTRAS)
+    list(REMOVE_ITEM RUNTIME_SOURCES runtime/kira_stubs.c)
+else()
+    list(REMOVE_ITEM RUNTIME_SOURCES runtime/movie.c runtime/music.c runtime/sound_mod.c runtime/cheevos.c)
+endif()
 add_executable(eggoftime ${RUNTIME_SOURCES})
 # The executable exports the runtime (RT_API in runtime/recomp.h) to the game library; on Windows that also
 # writes its import library, libeggoftime.a, which the game library links against.
@@ -137,9 +150,12 @@ if(WIN32)
     target_sources(eggoftime PRIVATE res/icon.rc)
 endif()
 target_compile_options(eggoftime PRIVATE -Wall -Wextra -fwrapv $<$<BOOL:${EGG_RUNTIME_ONLY}>:-Werror>)
-target_include_directories(eggoftime PRIVATE ${FFMPEG_INCLUDE_DIR})
+if(KIRA_EXTRAS)
+    target_include_directories(eggoftime PRIVATE ${FFMPEG_INCLUDE_DIR})
+    target_link_libraries(eggoftime PRIVATE ${FFMPEG_LIBRARIES} rcheevos CURL::libcurl)
+endif()
 target_compile_definitions(eggoftime PRIVATE EGG_VERSION="${EGG_VERSION}")
-target_link_libraries(eggoftime PRIVATE SDL3::SDL3 ${FFMPEG_LIBRARIES} rcheevos CURL::libcurl)
+target_link_libraries(eggoftime PRIVATE SDL3::SDL3)
 if(UNIX)
     target_link_libraries(eggoftime PRIVATE m)
 endif()
@@ -154,7 +170,7 @@ if(WIN32 AND TARGET SDL3::SDL3-shared)
     add_custom_command(TARGET eggoftime POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3-shared> $<TARGET_FILE_DIR:eggoftime>)
 endif()
-if(WIN32)
+if(WIN32 AND KIRA_EXTRAS)
     get_filename_component(FFMPEG_ROOT ${FFMPEG_INCLUDE_DIR} DIRECTORY)
     file(GLOB FFMPEG_DLLS ${FFMPEG_ROOT}/bin/avformat-*.dll ${FFMPEG_ROOT}/bin/avcodec-*.dll ${FFMPEG_ROOT}/bin/avutil-*.dll
          ${FFMPEG_ROOT}/bin/swscale-*.dll ${FFMPEG_ROOT}/bin/swresample-*.dll)

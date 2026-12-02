@@ -86,3 +86,8 @@ void video_set_camera_smoothing(int on);
  * the field, after a jump beyond VIDEO_SLIDE_MAX, or when the previous frame was not the field: then *cut is 1),
  * and when the frame was published (SDL_GetTicksNS). */
 uint64_t video_frame_serial(int *camera_dx, int *camera_dy, int *cut, uint64_t *time_ns);
+
+/* 3D textures (gx.c): a byte of the texture image slots (0-0x7FFFF) or the texture palette slots (0-0x17FFF),
+ * as VRAMCNT maps them; NULL where no bank is mapped. */
+const uint8_t *video_tex_ptr(uint32_t off);
+const uint8_t *video_texpal_ptr(uint32_t off);

@@ -374,7 +374,7 @@ static void load_settings(void) {
 static void save_settings(void) {
     FILE *f = fopen(ini_path, "w");
     if (!f) return;
-    fprintf(f, "# Egg of Time display settings (System Settings menu; F2 layout, F3 swap screens, F4 filter)\n");
+    fprintf(f, "# Kira Game Recomp display settings (System Settings menu; F2 layout, F3 swap screens, F4 filter)\n");
     fprintf(f, "swap = %d\n", swapped);
     if (second_rect.w) fprintf(f, "secondplace = %d, %d, %d, %d\n", second_rect.x, second_rect.y, second_rect.w, second_rect.h);
     if (steam_path[0]) fprintf(f, "steampath = %s\n", steam_path);
@@ -1167,7 +1167,7 @@ static int open_second(void) {
     SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
     SDL_Rect r = second_rect;
     if (!r.w || !on_a_display(&r)) default_second_place(&r);
-    secondary.win = SDL_CreateWindow("Egg of Time - Second screen", r.w, r.h,
+    secondary.win = SDL_CreateWindow("Kira Game Recomp - Second screen", r.w, r.h,
                                      SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN);
     if (!secondary.win || !(secondary.ren = SDL_CreateRenderer(secondary.win, NULL)) || !create_textures(&secondary, 2)) {
         fprintf(stderr, "Second screen window: %s\n", SDL_GetError());
@@ -1209,7 +1209,7 @@ int display_init(void) {
     force_windowed = SDL_getenv("EGG_WINDOWED") != NULL;
     int cw, ch;
     content_size(&primary, &cw, &ch);
-    SDL_Window *win = primary.win = SDL_CreateWindow("Egg of Time", cw * WINDOW_SCALE, ch * WINDOW_SCALE,
+    SDL_Window *win = primary.win = SDL_CreateWindow("Kira Game Recomp", cw * WINDOW_SCALE, ch * WINDOW_SCALE,
                            SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_RESIZABLE | (shader_count() ? SDL_WINDOW_OPENGL : 0));
     if (!win) {
         fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
