@@ -72,6 +72,12 @@ static uint32_t adpcm_loop_nibble(const SpuChannel *c) { return c->loop_start > 
 
 void spu_start(int ch) {
     SpuChannel *c = &spu_ch[ch];
+    { /* EGG_LOG_SPU=1: each key on */
+        static int log_spu = -1;
+        if (log_spu < 0) log_spu = getenv("EGG_LOG_SPU") != NULL;
+        if (log_spu) rt_log("spu: ch %d start fmt %d addr %08x timer %04x vol %.2f len %u+%u", ch, c->format, c->addr,
+                            c->timer, c->volume, c->loop_start, c->loop_len);
+    }
     c->active = 1;
     c->pos = 0;
     c->lfsr = 0x7FFF;
@@ -257,6 +263,25 @@ void spu_render(double seconds, int speed, uint16_t normal, uint16_t muted, int 
         else mix_pcm(c, buf, frames, gl, gr, step);
     }
     music_mix(buf, frames, music_speed, speed, muted != 0);
+    { /* EGG_LOG_SPU: once a second, the peak and the channels playing */
+        static int log_spu = -1;
+        static double t;
+        static float peak;
+        if (log_spu < 0) log_spu = getenv("EGG_LOG_SPU") != NULL;
+        if (log_spu) {
+            for (uint32_t i = 0; i < frames * 2; i++) peak = SDL_max(peak, SDL_fabsf(buf[i]));
+            t += (double)frames / SPU_RATE;
+            if (t >= 1) {
+                char act[200] = "";
+                for (int ch = 0; ch < SPU_CHANNELS; ch++)
+                    if (spu_ch[ch].active)
+                        SDL_snprintf(act + SDL_strlen(act), sizeof act - SDL_strlen(act), " %d:%.2f/%x", ch,
+                                     spu_ch[ch].volume, spu_ch[ch].timer);
+                rt_log("spu: peak %.3f master %.2f active%s", peak, spu_master, act);
+                t = 0, peak = 0;
+            }
+        }
+    }
     for (uint32_t i = 0; i < frames * 2; i++) buf[i] = SDL_clamp(buf[i] * spu_master, -1.0f, 1.0f);
     output(buf, frames);
 }

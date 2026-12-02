@@ -1,6 +1,7 @@
 /* Cartridge bus, KEY2 data mode as seen by the ARM9 (encryption is transparent here).
  * Transfers complete instantly: data is staged when ROMCTRL starts and drained through 0x04100010
  * by the CPU or by a DMA channel in "DS cartridge slot" mode. */
+#include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -39,6 +40,13 @@ void card_romctrl_written(void) {
     case 0xB7: { /* read data */
         uint32_t addr = (uint32_t)cmd[1] << 24 | (uint32_t)cmd[2] << 16 | (uint32_t)cmd[3] << 8 | cmd[4];
         if (addr < 0x8000u) addr = 0x8000u + (addr & 0x1FFu); /* secure area is not readable in this mode */
+        { /* EGG_LOG_CARD=1: each read that does not go on from the last (to find which file the game opens) */
+            static int log_card = -1;
+            static uint32_t next;
+            if (log_card < 0) log_card = SDL_getenv("EGG_LOG_CARD") != NULL;
+            if (log_card && addr != next) rt_log("card: read %08x", addr);
+            next = addr + len;
+        }
         for (uint32_t i = 0; i < len; i++) {
             /* Reads wrap within a 4 KB page. */
             uint32_t a = (addr & ~0xFFFu) | ((addr + i) & 0xFFFu);

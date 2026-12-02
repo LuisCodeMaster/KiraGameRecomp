@@ -187,8 +187,9 @@ if(WIN32 AND KIRA_EXTRAS)
 endif()
 
 # The Steam helper (tools/steam_helper): a 32-bit program that loads the player's Steam copy's steam_api.dll, built
-# with the same compiler for 32-bit Windows (llvm-mingw targets both), next to the executable.
-if(WIN32)
+# with the same compiler for 32-bit Windows (llvm-mingw targets both), next to the executable. Only with clang
+# (llvm-mingw): gcc's MinGW builds one target; Kira Game Recomp does not need it.
+if(WIN32 AND CMAKE_C_COMPILER_ID MATCHES "Clang")
     set(EGG_STEAM_HELPER $<TARGET_FILE_DIR:eggoftime>/egg-steam.exe)
     add_custom_command(TARGET eggoftime POST_BUILD
         COMMAND ${CMAKE_C_COMPILER} --target=i686-w64-mingw32 -O2 -Wall -Wextra -mwindows -s

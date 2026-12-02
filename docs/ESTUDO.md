@@ -39,3 +39,15 @@ Contando os acessos a registradores de hardware no código traduzido:
 ## Conclusão
 
 A parte mais arriscada, transformar o código em C, funciona. O trabalho que sobra está no runtime, principalmente o 3D com texturas dos retratos.
+
+
+## Som (dezembro de 2026)
+
+O motor de som do Egg of Time (snd.c, o driver SND do ARM7 emulado em alto nível) recebe os comandos do Kira Game:
+preparar sequência, parâmetros do player, pausar, começar, fade (comandos 2, 6, 4, 3, 6...). Os canais começam
+(`EGG_LOG_SPU=1` mostra cada um e o pico do som por segundo; `EGG_LOG_SPU2=1` o volume e o timer calculados), mas:
+- a maioria das notas solta na hora (o envelope já está em "release" no primeiro quadro);
+- o comando 4 (pausar) chega com 1 logo depois de preparar o player 0, antes do 3 (começar).
+Hipóteses: o SDK do Kira é mais antigo que o do Chrono Trigger e o comando 4 ou o layout do SNDPlayer/SNDTrack
+mudou. Próximo passo: comparar com a função do ARM9 que monta o comando 4 e com o driver do ARM7 do próprio jogo.
+`EGG_WAV=arquivo.wav` grava a saída para conferir.

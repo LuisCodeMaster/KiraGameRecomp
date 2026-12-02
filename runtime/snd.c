@@ -805,6 +805,8 @@ static void ex_main(uint16_t mask) {
         s->volume = vol <= VOL_MIN ? 0.0f : (float)pow(10.0, vol / 200.0);
         s->timer = (uint32_t)SDL_clamp(e->base_timer * exp2(-pitch / 768.0), 16.0, 65535.0);
         s->pan = SDL_clamp(pan, -64, 63) + 64;
+        if (getenv("EGG_LOG_SPU2")) rt_log("ex: ch %d vol %d (user %d env %d vel %d) timer %u base %u pitch %d", c, vol,
+                                            e->user_volume, e->env >> 7, e->velocity, s->timer, e->base_timer, pitch);
     }
 }
 

@@ -83,6 +83,8 @@ No Windows, o caminho é o mesmo do Egg of Time (llvm-mingw e SDL3); um guia pr�
 | Iluminação 3D | Aproximada (cor do material, sem direção da luz) |
 | ROM traduzida (inglês AGT, PT-BR) | **Feito**: `preparar.py --original`; testado com o patch v1.3 da AGT e com a tradução PT-BR até a história |
 | 3D em alta resolução | **Feito**: até 4x, texturas suaves e pacote de texturas HD |
+| Windows | **Compila** com MinGW (`cmake -DCMAKE_TOOLCHAIN_FILE=...`); ainda não testado num Windows |
+| Som | **Não sai ainda**: os comandos de som chegam e os canais começam, mas as notas param na hora (veja docs/ESTUDO.md) |
 | Som | O driver de som do Egg of Time carrega o áudio do jogo (53 sequências); falta ouvir e conferir |
 | Jogo do começo ao fim | A testar |
 | Modo VS (rede local) | Fora do escopo por enquanto |
