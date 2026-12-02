@@ -15,8 +15,13 @@ find_package(SDL3 CONFIG QUIET)
 if(NOT SDL3_FOUND)
     message(STATUS "SDL3 not installed: building SDL 3.4.18 from source")
     include(FetchContent)
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    if(ANDROID) # SDLActivity loads libSDL3.so itself
+        set(SDL_SHARED ON CACHE BOOL "" FORCE)
+        set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+    else()
+        set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+        set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    endif()
     set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(SDL3
         URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz
@@ -138,11 +143,19 @@ if(KIRA_EXTRAS)
 else()
     list(REMOVE_ITEM RUNTIME_SOURCES runtime/movie.c runtime/music.c runtime/sound_mod.c runtime/cheevos.c)
 endif()
-add_executable(eggoftime ${RUNTIME_SOURCES})
+if(ANDROID)
+    # Android (android/): the runtime is libmain.so, which SDLActivity loads and starts at SDL_main.
+    add_library(eggoftime SHARED ${RUNTIME_SOURCES})
+    set_target_properties(eggoftime PROPERTIES OUTPUT_NAME "main")
+else()
+    add_executable(eggoftime ${RUNTIME_SOURCES})
+endif()
 # The executable exports the runtime (RT_API in runtime/recomp.h) to the game library; on Windows that also
 # writes its import library, libeggoftime.a, which the game library links against.
+if(NOT ANDROID)
 set_target_properties(eggoftime PROPERTIES OUTPUT_NAME "KiraGameRecomp" ENABLE_EXPORTS ON
     IMPORT_PREFIX "" IMPORT_SUFFIX ".a" ARCHIVE_OUTPUT_NAME "libeggoftime")
+endif()
 if(WIN32)
     target_link_options(eggoftime PRIVATE -Wl,--export-all-symbols)
     # Executable icon (also used by SDL for the window and taskbar).
@@ -254,9 +267,18 @@ include(${GEN_DIR}/sources.cmake)
 
 # The game library: the recompiled code, in game/ next to the executable, loaded at start (rt_game_load). Release
 # builds make it on the player's machine instead (runtime/game_build.c); this target is the same build.
-add_library(eggoftime_game MODULE ${GEN_SOURCES})
-set_target_properties(eggoftime_game PROPERTIES PREFIX "" OUTPUT_NAME "eggoftime_game"
-    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/game LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/game)
+if(ANDROID) # packed in the APK next to libmain.so (runtime/game_build.c opens libeggoftime_game.so)
+    add_library(eggoftime_game SHARED ${GEN_SOURCES})
+    set_target_properties(eggoftime_game PROPERTIES PREFIX "lib")
+else()
+    add_library(eggoftime_game MODULE ${GEN_SOURCES})
+    set_target_properties(eggoftime_game PROPERTIES PREFIX "")
+endif()
+set_target_properties(eggoftime_game PROPERTIES OUTPUT_NAME "eggoftime_game")
+if(NOT ANDROID) # Android: where the APK build collects the libraries
+    set_target_properties(eggoftime_game PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/game LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/game)
+endif()
 target_include_directories(eggoftime_game PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${GEN_DIR})
 target_compile_definitions(eggoftime_game PRIVATE RT_GAME_LIB)
 # Generated code: huge functions with many labels; keep optimisation moderate so builds stay fast.

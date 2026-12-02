@@ -78,16 +78,16 @@ No Windows, o caminho é o mesmo do Egg of Time (llvm-mingw e SDL3); um guia pr�
 | Mapear as funções do jogo (ds-decomp) | Feito: 2.325 funções, sem overlays |
 | Traduzir pra C | Feito: 114 mil instruções, nenhuma sem tradução |
 | Inicializar e chegar na tela de título | **Feito**: logos, abertura, título e menu de modos |
-| Toque na tela | Funciona (menus e avanço das falas) |
+| Toque na tela | Funciona (o jogo inteiro e o menu do sistema F1) |
 | 3D com texturas (os retratos) | **Feito**: os sete formatos de textura do DS; retratos, menus e abertura aparecem |
 | Iluminação 3D | Aproximada (cor do material, sem direção da luz) |
 | ROM traduzida (inglês AGT, PT-BR) | **Feito**: `preparar.py --original`; testado com o patch v1.3 da AGT e com a tradução PT-BR até a história |
 | 3D em alta resolução | **Feito**: até 4x, texturas suaves e pacote de texturas HD |
 | Windows | **Compila** com MinGW (`cmake -DCMAKE_TOOLCHAIN_FILE=...`); ainda não testado num Windows |
 | Som | Música e efeitos tocam (sequências do jogo pelo driver de som do Egg of Time). A captura de áudio do jogo (comando 17) é emulada: o som passa pelo efeito do jogo e sai pelos canais 1 e 3, como no DS (veja docs/ESTUDO.md) |
-| Jogo do começo ao fim | A testar |
+| Jogo do começo ao fim | Testado em partes: modo história, Kira Game completo, finais por resultado, modo solo |
 | Modo VS (rede local) | Fora do escopo por enquanto |
-| Android | Depois do PC |
+| Android | **Projeto pronto** em [android/](android/LEIA-ME.md): o APK é montado no seu PC com a sua ROM (Android Studio), menu pelo toque e Voltar = F1 |
 
 Detalhes do estudo em [docs/ESTUDO.md](docs/ESTUDO.md).
 

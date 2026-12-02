@@ -1,0 +1,42 @@
+// Kira Game Recomp para Android. Compila o mesmo CMakeLists.txt da raiz (runtime + código recompilado da SUA
+// ROM em extract/, que o preparar.py gera). O APK resultante contém código derivado da ROM: é só seu, não publique.
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'io.github.luiscodemaster.kiragame'
+    compileSdk = 35
+    ndkVersion = '28.2.13676358'
+    defaultConfig {
+        applicationId = 'io.github.luiscodemaster.kiragame'
+        minSdk = 24
+        targetSdk = 35
+        versionCode = 1
+        versionName = '1.0'
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_PLATFORM=android-24', '-DANDROID_STL=c++_static', '-DEGG_SINGLE_SCREEN=OFF',
+                          '-DEGG_VERSION=android-1.0'
+                targets 'eggoftime', 'eggoftime_game', 'SDL3-shared'
+                abiFilters 'arm64-v8a'
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path = file('../../CMakeLists.txt')
+            version = '3.31.6'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled = false
+            // Assinado com a chave de depuração: o APK é para instalar no seu próprio aparelho.
+            signingConfig = signingConfigs.debug
+        }
+    }
+    lint {
+        abortOnError = false
+    }
+}

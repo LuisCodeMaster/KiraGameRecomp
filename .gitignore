@@ -18,3 +18,10 @@ mods/
 local_achievements.ini
 *.log
 tools/dsd/
+# Android (android/): saídas do Gradle e do CMake, e o caminho do SDK de cada máquina
+android/.gradle/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/local.properties
+android/.idea/
