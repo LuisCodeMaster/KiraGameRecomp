@@ -89,6 +89,14 @@ def main():
            "--build-path", os.path.join(RAIZ, "build")])
     if original:
         rodar([dsd, "rom", "extract", "--rom", rom, "--output-path", extract])
+    # A assinatura do ARM9 da ROM que vai rodar: o código gerado guarda os endereços dos textos e dados do ARM9,
+    # então o runtime recusa uma ROM com outro ARM9 (texto do bin.txt mudado e ROM gerada de novo).
+    import struct, zlib
+    with open(rom, "rb") as f:
+        dados = f.read()
+    off, _, _, tam = struct.unpack_from("<IIII", dados, 0x20)
+    with open(os.path.join(extract, "arm9_rom.crc32"), "w") as f:
+        f.write("%08x\n" % zlib.crc32(dados[off:off + tam]))
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import patch_codigo
         patch_codigo.ajustar(base, extract, config)

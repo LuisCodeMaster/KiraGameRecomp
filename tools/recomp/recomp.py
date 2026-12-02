@@ -210,8 +210,11 @@ def main():
         wrap_rows = [f"    {{\"{mod}\", {h(addr)}, {p.modules[mod].functions[addr].cname}}},"
                      for mod, addr in sorted(wrapped)]
         fd.write("static const RtWrapped wrapped[] = {\n" + "\n".join(wrap_rows or ["    {0, 0, 0},"]) + "\n};\n\n")
+        # CRC32 of the ROM's ARM9 binary it was recompiled from (scripts/preparar.py writes it), 0: unknown.
+        crc_path = os.path.join(extract or os.path.join(root, "extract"), "arm9_rom.crc32")
+        arm9_crc = int(open(crc_path).read().strip(), 16) if os.path.isfile(crc_path) else 0
         fd.write(f"RT_GAME_EXPORT const RtGame egg_game = {{RT_API_VERSION, \"{p.region}\", modules, {len(mod_rows)}, "
-                 f"{h(p.entry)}, wrapped, {len(wrap_rows)}}};\n")
+                 f"{h(p.entry)}, wrapped, {len(wrap_rows)}, {h(arm9_crc)}}};\n")
 
     with open(os.path.join(out, "sources.cmake"), "w", newline="\n") as fs:
         fs.write("set(GEN_SOURCES\n" + "".join(f"    ${{GEN_DIR}}/{f}\n" for f in files + ["dispatch.c"]) + ")\n")

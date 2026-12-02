@@ -38,6 +38,7 @@ typedef struct RtGame {
     uint32_t entry_point; /* ARM9 entry address it was recompiled from */
     const RtWrapped *wrapped;
     unsigned wrapped_count;
+    uint32_t arm9_crc; /* CRC32 of the ROM's ARM9 binary it was recompiled from; 0: not recorded */
 } RtGame;
 
 #define RT_GAME_SYMBOL "egg_game"

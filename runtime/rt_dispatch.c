@@ -5,6 +5,11 @@
 
 const RtGame *rt_game;
 
+static uint32_t rt_r32_rom(uint32_t at) {
+    const uint8_t *p = rt_rom.data + at;
+    return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
 int rt_game_load(const char *path, const char **error) {
     SDL_SharedObject *lib = SDL_LoadObject(path);
     if (!lib) {
@@ -21,6 +26,17 @@ int rt_game_load(const char *path, const char **error) {
         *error = "the game library was built from another version of the game than this ROM";
         SDL_UnloadObject(lib);
         return 0;
+    }
+    if (g->arm9_crc && rt_rom.size >= 0x30) {
+        uint32_t off = rt_r32_rom(0x20), size = rt_r32_rom(0x2C);
+        if ((uint64_t)off + size <= rt_rom.size && SDL_crc32(0, rt_rom.data + off, size) != g->arm9_crc) {
+            /* The generated code holds the addresses of the ARM9's texts and tables: another ARM9 (bin.txt
+             * changed, ROM made again) runs with the old ones and shows the wrong texts. */
+            *error = "o código do jogo foi gerado de outra ROM (o ARM9 mudou, por exemplo depois de mexer no bin.txt).\n"
+                     "Rode de novo: python scripts/preparar.py <esta ROM> --original <ROM japonesa> e compile.";
+            SDL_UnloadObject(lib);
+            return 0;
+        }
     }
     rt_game = g; /* stays loaded */
     return 1;

@@ -48,6 +48,13 @@ e compile.
 Para aplicar o patch em inglês: baixe o patch em agtteam.net/kiragame e aplique na sua ROM japonesa (com o patcher do
 site ou o xdelta). Nada do patch nem da ROM vai para este repositório.
 
+### Mudou o texto do bin.txt? Rode o preparar.py de novo
+
+O código gerado guarda os endereços dos textos e tabelas do ARM9. Quando o painel gera uma ROM com textos do
+`bin.txt` mudados, o ARM9 muda junto: rode `python scripts/preparar.py <nova ROM> --original <ROM japonesa>` e
+compile de novo. Se esquecer, o recomp avisa ao abrir ("o código do jogo foi gerado de outra ROM") em vez de
+mostrar textos trocados. Mudanças só no `scenario.txt`, nas imagens ou nos capítulos não precisam disso.
+
 ## Gráficos melhores
 
 **Resolução do 3D.** Os retratos e fundos do jogo são 3D (texturas em retângulos). Em *System Settings > Internal
