@@ -34,8 +34,13 @@ jobs:
         with:
           name: KiraGameRecomp-android
           path: KiraGameRecomp-android.apk
-      - name: Publicar na página de Releases (tags v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publicar na página de Releases (versão "android", sempre a mais nova da main)
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" KiraGameRecomp-android.apk --title "Kira Game Recomp $GITHUB_REF_NAME" --notes-file android/LEIA-ME.md || gh release upload "$GITHUB_REF_NAME" KiraGameRecomp-android.apk --clobber
+        run: |
+          if gh release view android > /dev/null 2>&1; then
+            gh release upload android KiraGameRecomp-android.apk --clobber
+          else
+            gh release create android KiraGameRecomp-android.apk --target "$GITHUB_SHA" --title "Kira Game Recomp para Android" --notes-file android/LEIA-ME.md
+          fi
