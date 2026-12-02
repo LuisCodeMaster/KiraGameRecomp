@@ -84,8 +84,7 @@ No Windows, o caminho é o mesmo do Egg of Time (llvm-mingw e SDL3); um guia pr�
 | ROM traduzida (inglês AGT, PT-BR) | **Feito**: `preparar.py --original`; testado com o patch v1.3 da AGT e com a tradução PT-BR até a história |
 | 3D em alta resolução | **Feito**: até 4x, texturas suaves e pacote de texturas HD |
 | Windows | **Compila** com MinGW (`cmake -DCMAKE_TOOLCHAIN_FILE=...`); ainda não testado num Windows |
-| Som | **Não sai ainda**: os comandos de som chegam e os canais começam, mas as notas param na hora (veja docs/ESTUDO.md) |
-| Som | O driver de som do Egg of Time carrega o áudio do jogo (53 sequências); falta ouvir e conferir |
+| Som | Música e efeitos tocam (sequências do jogo pelo driver de som do Egg of Time). A captura de áudio do jogo (comando 17) não é emulada: a saída é a mistura direta, sem o efeito que o jogo aplicaria nela (veja docs/ESTUDO.md) |
 | Jogo do começo ao fim | A testar |
 | Modo VS (rede local) | Fora do escopo por enquanto |
 | Android | Depois do PC |

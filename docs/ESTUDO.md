@@ -43,11 +43,18 @@ A parte mais arriscada, transformar o código em C, funciona. O trabalho que sob
 
 ## Som (dezembro de 2026)
 
-O motor de som do Egg of Time (snd.c, o driver SND do ARM7 emulado em alto nível) recebe os comandos do Kira Game:
-preparar sequência, parâmetros do player, pausar, começar, fade (comandos 2, 6, 4, 3, 6...). Os canais começam
-(`EGG_LOG_SPU=1` mostra cada um e o pico do som por segundo; `EGG_LOG_SPU2=1` o volume e o timer calculados), mas:
-- a maioria das notas solta na hora (o envelope já está em "release" no primeiro quadro);
-- o comando 4 (pausar) chega com 1 logo depois de preparar o player 0, antes do 3 (começar).
-Hipóteses: o SDK do Kira é mais antigo que o do Chrono Trigger e o comando 4 ou o layout do SNDPlayer/SNDTrack
-mudou. Próximo passo: comparar com a função do ARM9 que monta o comando 4 e com o driver do ARM7 do próprio jogo.
-`EGG_WAV=arquivo.wav` grava a saída para conferir.
+**Resolvido.** As notas paravam no primeiro quadro porque o substituto de `sound_mod_sample` em
+`runtime/kira_stubs.c` (usado quando o recomp é compilado sem FFmpeg, o padrão) devolvia -1. O `snd.c` guarda
+ali o id do mod + 1 e trata 0 como "sem substituição"; com -1, cada nota tocava um "mod" sem dados e o mixer
+(`mix_mod` em `spu.c`) desligava o canal. Agora devolve 0 e a música e os efeitos tocam (testado na abertura, em
+diálogos da história e no Kira Game: de 7 a 16 canais, pico entre 0,25 e 0,82).
+
+O resto que parecia suspeito é normal:
+- o comando 4 (pausar) com 1 logo depois de preparar o player 0 é do próprio jogo: ele prepara duas sequências,
+  deixa a primeira pausada e a solta depois com outro comando 4 (valor 0);
+- comandos 22, 25 e 26 com o 14 e o 17 nos canais 1 e 3: o jogo liga a captura de áudio (`SND_SetupCapture`)
+  e manda a saída final pelos canais 1 e 3, que tocam o que foi capturado (o esquema de efeito/amostragem do
+  NNS). A captura não é emulada; o recomp toca a mistura direta e os canais 1 e 3 ficam em silêncio. Se um dia
+  o jogo depender do efeito (eco, filtro) ou de ler o nível do som, é aqui que se mexe.
+
+Para conferir: `EGG_LOG_SPU=1` mostra os canais e o pico a cada segundo; `EGG_WAV=arquivo.wav` grava a saída.

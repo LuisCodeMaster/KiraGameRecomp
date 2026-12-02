@@ -51,7 +51,7 @@ int sound_mod_arc_has_files(int arc) { (void)arc; return 0; }
 int sound_mod_sample(uint32_t arc, int index, double rate, uint32_t samples, uint32_t loop_start, int loops,
                      double *mod_rate) {
     (void)arc, (void)index, (void)rate, (void)samples, (void)loop_start, (void)loops, (void)mod_rate;
-    return -1;
+    return 0; /* 0: sem substituição (snd.c guarda o id + 1); -1 fazia cada nota procurar um mod que não existe */
 }
 const int16_t *sound_mod_data(int mod, uint32_t *len, int32_t *loop) { (void)mod, (void)len, (void)loop; return NULL; }
 
