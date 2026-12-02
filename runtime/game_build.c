@@ -430,7 +430,11 @@ static int SDLCALL build_thread(void *unused) {
     set_step("Linking the game");
     char lib[1024];
 #ifdef SDL_PLATFORM_ANDROID
-    snprintf(lib, sizeof lib, "libeggoftime_game.so"); /* in the APK's native libraries: found by name */
+    /* The game code: inside the APK (built with the ROM's extraction), else the copy the app took in at its first
+     * start (game/libeggoftime_game.so, chosen by the player: the public APK has no code of the game). */
+    data_path(lib, sizeof lib, "game/libeggoftime_game.so");
+    SDL_PathInfo lib_info;
+    if (!SDL_GetPathInfo(lib, &lib_info)) snprintf(lib, sizeof lib, "libeggoftime_game.so");
 #else
     data_path(lib, sizeof lib, GAME_LIBRARY);
 #endif

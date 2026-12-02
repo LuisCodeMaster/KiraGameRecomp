@@ -1,8 +1,14 @@
-// Kira Game Recomp para Android. Compila o mesmo CMakeLists.txt da raiz (runtime + código recompilado da SUA
-// ROM em extract/, que o preparar.py gera). O APK resultante contém código derivado da ROM: é só seu, não publique.
+// Kira Game Recomp para Android. Compila o mesmo CMakeLists.txt da raiz.
+//
+// Com extract/ e config/ na raiz (scripts/preparar.py rodado com a SUA ROM), o código do jogo entra no APK
+// (libeggoftime_game.so): esse APK é só seu, não publique.
+// Sem eles (como no GitHub Actions), sai o APK público, só com o runtime: na primeira abertura ele pede a ROM e
+// o arquivo libeggoftime_game.so gerado da sua ROM.
 plugins {
     id 'com.android.application'
 }
+
+def comJogo = file('../../extract').isDirectory() && file('../../config').isDirectory()
 
 android {
     namespace = 'io.github.luiscodemaster.kiragame'
@@ -17,8 +23,13 @@ android {
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_PLATFORM=android-24', '-DANDROID_STL=c++_static', '-DEGG_SINGLE_SCREEN=OFF',
-                          '-DEGG_VERSION=android-1.0'
-                targets 'eggoftime', 'eggoftime_game', 'SDL3-shared'
+                          '-DEGG_VERSION=android-1.0', "-DEGG_RUNTIME_ONLY=${comJogo ? 'OFF' : 'ON'}",
+                          '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                if (comJogo) {
+                    targets 'eggoftime', 'eggoftime_game', 'SDL3-shared'
+                } else {
+                    targets 'eggoftime', 'SDL3-shared'
+                }
                 abiFilters 'arm64-v8a'
             }
         }
@@ -29,11 +40,23 @@ android {
             version = '3.31.6'
         }
     }
+    signingConfigs {
+        // Chave pública do projeto (a senha está aqui de propósito): todo APK, do seu PC ou do GitHub, sai com a
+        // mesma assinatura, então um instala por cima do outro sem perder os saves. Não serve para a Play Store.
+        projeto {
+            storeFile = file('../kiragame.keystore')
+            storePassword = 'kiragame'
+            keyAlias = 'kiragame'
+            keyPassword = 'kiragame'
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.projeto
+        }
         release {
             minifyEnabled = false
-            // Assinado com a chave de depuração: o APK é para instalar no seu próprio aparelho.
-            signingConfig = signingConfigs.debug
+            signingConfig = signingConfigs.projeto
         }
     }
     lint {

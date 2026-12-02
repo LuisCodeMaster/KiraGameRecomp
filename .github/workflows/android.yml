@@ -1,0 +1,38 @@
+# APK público do Kira Game Recomp: só o runtime (nenhum arquivo do jogo). Na primeira abertura o app pede a ROM e
+# o libeggoftime_game.so que cada um gera da própria ROM. O APK fica nos artefatos da execução e, numa tag
+# v*, também na página de Releases.
+name: Android
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Montar o APK (só o runtime)
+        working-directory: android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../KiraGameRecomp-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KiraGameRecomp-android
+          path: KiraGameRecomp-android.apk
+      - name: Publicar na página de Releases (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" KiraGameRecomp-android.apk --title "Kira Game Recomp $GITHUB_REF_NAME" --notes-file android/LEIA-ME.md || gh release upload "$GITHUB_REF_NAME" KiraGameRecomp-android.apk --clobber
