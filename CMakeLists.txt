@@ -217,6 +217,7 @@ endif()
 # Movie, music, sound, translation, shader and graphics mods: empty mods/cutscenes, mods/music, mods/sounds,
 # mods/translation, mods/shaders and mods/graphics folders next to the executable, each with a readme (the list of file names, or how
 # to use the folder).
+if(NOT ANDROID) # Android: the app makes its mods/ folder in its own storage (runtime/main.c)
 add_custom_command(TARGET eggoftime POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:eggoftime>/mods/cutscenes
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/res/mods/cutscenes/readme.txt
@@ -236,6 +237,7 @@ add_custom_command(TARGET eggoftime POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:eggoftime>/mods/graphics
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/res/mods/graphics/readme.txt
             $<TARGET_FILE_DIR:eggoftime>/mods/graphics)
+endif()
 
 # Slang shader mods run in librashader (runtime/shader.c), loaded at run time: a librashader library given here
 # (librashader.dll / .so / .dylib) is copied next to the executable.
