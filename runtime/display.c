@@ -146,6 +146,7 @@ static Setting settings[SET_COUNT] = {
     [SET_MINIMAP_BG] = {"minimapbg", "Minimap background", 3, MINIMAP_BG_OFF, minimap_bg_names, minimap_bg_labels},
     [SET_FRAMERATE] = {"framerate", "Framerate", 6, 1, fps_names, fps_labels},
     [SET_VSYNC] = {"vsync", "V-Sync", 2, 1, onoff_names, onoff_labels},
+    [SET_SHOW_FPS] = {"showfps", "Show FPS", 2, 0, onoff_names, onoff_labels},
     [SET_FILTER] = {"filter", "Graphics filter", 4, FILTER_SHARP, filter_names, filter_labels},
     [SET_SHADER] = {"shader", "Shader", 1, 0, off_names, NULL}, /* the list: list_shaders */
     [SET_COLOR] = {"color", "Color", 4, 0, /* the DS's own colors: Kira Game was never on the SNES */ color_names, color_labels},
@@ -486,6 +487,9 @@ static int internal_scale(const View *v, const SDL_FRect *dest) {
     if (SETTING(SET_RESOLUTION)) return SETTING(SET_RESOLUTION);
     int cw, ch;
     content_size(v, &cw, &ch);
+#ifdef SDL_PLATFORM_ANDROID
+    return SDL_clamp((int)SDL_ceilf(dest->h / ch), 1, 2); /* Auto on a phone: its screen asked for 6x or more */
+#endif
     return SDL_clamp((int)SDL_ceilf(dest->h / ch), 1, RES_MAX);
 }
 
@@ -789,6 +793,9 @@ static int SDLCALL hd_worker(void *arg) {
 static void compose_hd(const HdJob *job) {
     if (hd_workers < 0) {
         int want = SDL_clamp(SDL_GetNumLogicalCPUCores() - 2, 0, HD_WORKERS);
+#ifdef SDL_PLATFORM_ANDROID
+        want = SDL_min(want, 2);
+#endif
         hd_done = SDL_CreateSemaphore(0);
         for (hd_workers = 0; hd_done && hd_workers < want; hd_workers++) {
             if (!(hd_go[hd_workers] = SDL_CreateSemaphore(0))) break;
@@ -1401,6 +1408,7 @@ int display_setting_shown(int id) {
     case SET_LANGUAGE: return !RT_JAPAN;
     case SET_LANGUAGE_JP: return RT_JAPAN;
     /* Chrono Trigger's: its field camera, minimap and front end (patches.c) are not Kira Game's */
+    case SET_ASPECT: /* only the widescreen of Chrono Trigger's field used it */
     case SET_ZOOM:
     case SET_ZOOM_UI:
     case SET_FILL:

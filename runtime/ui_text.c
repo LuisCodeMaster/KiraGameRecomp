@@ -923,6 +923,8 @@ static const struct { const char *en, *pt; } texts_pt[] = {
     {"RetroAchievements: type your name and password", "RetroAchievements: digite nome e senha"},
     {"System settings", "Configurações do sistema"},
     {"3D textures", "Texturas 3D"},
+    {"Show FPS", "Mostrar FPS"},
+    {"Game frames a second, at the top left.", "Quadros por segundo do jogo, no canto."},
     {"Smooths the portraits at higher resolutions.", "Suaviza os retratos em resoluções altas."},
     {"Press any button to start", "Aperte qualquer botão para começar"},
     {"Press SELECT to open System Settings", "SELECT abre as Configurações do sistema"},

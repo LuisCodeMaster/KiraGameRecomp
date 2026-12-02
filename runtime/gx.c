@@ -676,6 +676,9 @@ static int SDLCALL raster_worker(void *arg) {
 static void raster_all(uint32_t (*layer)[HW]) {
     if (raster_bands < 0) {
         int want = SDL_clamp(SDL_GetNumLogicalCPUCores() - 1, 0, RASTER_THREADS - 1);
+#ifdef SDL_PLATFORM_ANDROID
+        want = SDL_min(want, 3); /* the game waits for the slowest band: a phone's slow cores held it up */
+#endif
         raster_done = SDL_CreateSemaphore(0);
         int n = 0;
         for (; raster_done && n < want; n++) {

@@ -1,3 +1,6 @@
+#if defined(__ANDROID__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* cpu_set_t, sched_setaffinity (keep_on_fast_cores) */
+#endif
 /* Host entry point: SDL3 window, input and presentation; the game runs on its own thread. */
 #include <stdarg.h>
 #include <stdio.h>
@@ -171,7 +174,35 @@ static int ra_active(void) { return cheevos_state() != CHEEVOS_LOGGED_OUT; }
  * lines left the game too little time on its low-power cores, the game at 40-50 frames a second, 60 on the
  * performance cores. Opting out of power throttling and preferring those cores (CPU sets) left it there all the
  * same: only an affinity does. */
+#ifdef SDL_PLATFORM_ANDROID
+#include <sched.h>
+#include <sys/resource.h>
+#endif
 static void keep_on_fast_cores(void) {
+#ifdef SDL_PLATFORM_ANDROID
+    /* Phones mix fast and slow cores: the game's thread, which also draws the 2D screens, on a slow one ran the game
+     * at half speed. Pinned to the cores with the highest top clock, and its priority raised. */
+    long top = 0, khz[16] = {0};
+    int n = 0;
+    for (; n < 16; n++) {
+        char path[96];
+        SDL_snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", n);
+        char *t = SDL_LoadFile(path, NULL);
+        if (!t) break;
+        khz[n] = SDL_strtol(t, NULL, 10);
+        SDL_free(t);
+        top = SDL_max(top, khz[n]);
+    }
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    int fast = 0;
+    for (int i = 0; i < n; i++) if (khz[i] >= top * 9 / 10) { CPU_SET(i, &set); fast++; }
+    if (fast && fast < n) sched_setaffinity(0, sizeof set, &set);
+    setpriority(PRIO_PROCESS, 0, -10);
+    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH);
+    rt_log("android: game thread on %d of %d cores (top %ld kHz)", fast, n, top);
+    return;
+#endif
 #ifdef _WIN32
     typedef BOOL(WINAPI * GetSets)(PSYSTEM_CPU_SET_INFORMATION, ULONG, PULONG, HANDLE, ULONG);
     HMODULE k = GetModuleHandleW(L"kernel32.dll");
@@ -521,6 +552,14 @@ int main(int argc, char **argv) {
             rt_touch_x = tx;
             rt_touch_y = ty;
         }
+        /* A tap shorter than the game's touch sampling (a quick finger, the game slowed down) was missed: a press
+         * stays down for at least TAP_FRAMES game frames, at its place. */
+        enum { TAP_FRAMES = 3 };
+        static uint64_t tap_until;
+        static int tap_x, tap_y, was_touching;
+        if (touching && !was_touching) tap_until = rt_frame_count + TAP_FRAMES, tap_x = rt_touch_x, tap_y = rt_touch_y;
+        was_touching = touching;
+        if (!touching && rt_frame_count < tap_until) touching = 1, rt_touch_x = tap_x, rt_touch_y = tap_y;
         rt_touch_down = touching;
         { /* EGG_MENU_TAPS="ms:x,y[;ms:x,y...]": taps on the System Settings (tests of the touch menu) */
             static const char *menu_taps;
@@ -582,11 +621,16 @@ int main(int argc, char **argv) {
         display_frame(screens, party_on ? party_px : NULL, still_on ? still_px : NULL, ui_on ? ui_px : NULL, main_w, main_h, new_frame, lag_x, lag_y,
                       hd.on && !sysmenu_is_open() ? &hd : NULL);
         presented++;
-        if (log_fps && SDL_GetTicks() >= fps_at) {
-            rt_log("fps: window %d, game %llu", presented, (unsigned long long)(rt_frame_count - game_frames));
+        if ((log_fps || display_setting_get(SET_SHOW_FPS)) && SDL_GetTicks() >= fps_at) {
+            if (log_fps) rt_log("fps: window %d, game %llu", presented, (unsigned long long)(rt_frame_count - game_frames));
+            if (display_setting_get(SET_SHOW_FPS) && !sysmenu_is_open()) {
+                char t[64];
+                SDL_snprintf(t, sizeof t, "%llu fps (tela %d)", (unsigned long long)(rt_frame_count - game_frames), presented);
+                display_message(t, 1200);
+            }
             presented = 0;
             game_frames = rt_frame_count;
-            fps_at += 1000;
+            fps_at = SDL_max(fps_at + 1000, SDL_GetTicks());
         }
         /* Framerate: pace the window's frames (the game runs on its own clock). */
         uint64_t frame_ns = display_frame_ns();

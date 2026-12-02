@@ -98,6 +98,7 @@ static const char *const descriptions[ROW_COUNT] = {
     [SET_MINIMAP_BG] = "Behind the map: its parchment or a shadow.",
     [SET_FRAMERATE] = "Frames shown per second. Game: 60.",
     [SET_VSYNC] = "Waits for the display: no tearing.",
+    [SET_SHOW_FPS] = "Game frames a second, at the top left.",
     [SET_FILTER] = "How the pixels are scaled up.",
     [SET_SHADER] = "RetroArch shaders in mods/shaders.",
     [SET_COLOR] = "Deepens colors toward the SNES.",
