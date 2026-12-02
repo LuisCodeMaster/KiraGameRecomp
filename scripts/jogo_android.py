@@ -49,7 +49,7 @@ def main():
         sys.exit("Pasta do NDK sem toolchains/llvm/prebuilt: %s" % ndk)
     clang = os.path.join(bins[0], "clang.exe" if os.name == "nt" else "clang")
     base = [clang, "--target=" + ALVO, "-fPIC"]
-    flags = base + ["-O1", "-w", "-fwrapv", "-std=c11", "-DNDEBUG", "-DEGG_SINGLE_SCREEN=0", "-mno-outline-atomics",
+    flags = base + ["-O2", "-w", "-fwrapv", "-std=c11", "-DNDEBUG", "-DEGG_SINGLE_SCREEN=0", "-mno-outline-atomics",
                     "-I" + os.path.join(RAIZ, "runtime"), "-I" + gen]
     with tempfile.TemporaryDirectory() as tmp:
         def compilar(c):

@@ -538,6 +538,12 @@ int main(int argc, char **argv) {
         int cam_dx, cam_dy, cam_cut;
         uint64_t frame_t, serial = video_frame_serial(&cam_dx, &cam_dy, &cam_cut, &frame_t);
         int new_frame = serial != shown_serial;
+        /* The same picture as the last frame (video's line cache drew nothing): the textures already hold it, so
+         * neither the copy nor the upload (at 4x, the composing of the 3D layer) is done again. After the System
+         * Settings, which drew over the screen, it is. */
+        static int menu_was_shown;
+        int same_picture = new_frame && !menu_was_shown && !video_frame_changed();
+        menu_was_shown = sysmenu_is_open();
         if (new_frame) {
             if (shown_serial && frame_t > shown_t) { /* measured game frame period */
                 game_period = (game_period * 7 + SDL_clamp(frame_t - shown_t, 8000000u, 34000000u)) / 8;
@@ -545,8 +551,9 @@ int main(int argc, char **argv) {
             shown_serial = serial;
             shown_t = frame_t;
             frame_t = beat(&frame_beat, frame_t, game_period);
-            main_w = video_copy_frame(top_px, bottom_px, main_px, &main_h, party_px, &party_on, still_px, &still_on, ui_px, &ui_on,
-                                      gfxmod_hd_scale() || gx_scale() > 1 ? &hd : NULL);
+            if (!same_picture)
+                main_w = video_copy_frame(top_px, bottom_px, main_px, &main_h, party_px, &party_on, still_px, &still_on, ui_px, &ui_on,
+                                          gfxmod_hd_scale() || gx_scale() > 1 ? &hd : NULL);
             if (cam_cut || !display_camera_smoothing()) {
                 glide_x = glide_y = (Glide){0};
             } else {
@@ -571,6 +578,7 @@ int main(int argc, char **argv) {
             memcpy(top_px, main_px, sizeof top_px); /* layouts other than top-only show it too */
             new_frame = 1;
         }
+        if (same_picture && !sysmenu_is_open()) new_frame = 0;
         display_frame(screens, party_on ? party_px : NULL, still_on ? still_px : NULL, ui_on ? ui_px : NULL, main_w, main_h, new_frame, lag_x, lag_y,
                       hd.on && !sysmenu_is_open() ? &hd : NULL);
         presented++;

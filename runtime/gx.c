@@ -779,8 +779,10 @@ void gx_swap(uint32_t param) {
     swap_pending = 1;
 }
 
-void gx_frame_start(void) {
-    if (swap_pending) shown = !shown, swap_pending = 0;
+int gx_frame_start(void) {
+    if (!swap_pending) return 0;
+    shown = !shown, swap_pending = 0;
+    return 1;
 }
 
 const uint32_t *gx_line(int y) { return y >= 0 && y < H ? layers[shown][y] : NULL; }

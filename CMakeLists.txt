@@ -288,5 +288,5 @@ endif()
 target_include_directories(eggoftime_game PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${GEN_DIR})
 target_compile_definitions(eggoftime_game PRIVATE RT_GAME_LIB)
 # Generated code: huge functions with many labels; keep optimisation moderate so builds stay fast.
-target_compile_options(eggoftime_game PRIVATE -O1 -w -fwrapv)
+target_compile_options(eggoftime_game PRIVATE $<IF:$<BOOL:${ANDROID}>,-O2,-O1> -w -fwrapv) # Android: -O2, phones are slower
 target_link_libraries(eggoftime_game PRIVATE eggoftime)

@@ -42,6 +42,13 @@ typedef struct VideoHdFrame {
 /* VRAM as seen by the CPU (0x06000000-0x06FFFFFF); NULL where no bank is mapped. */
 uint8_t *video_vram_ptr(uint32_t addr);
 void video_vramcnt_written(void);
+/* Bumped by every write to VRAM (memory.c) and every VRAM bank change: with the registers and the palette and OAM
+ * as last frame, a line shows the same pixels (the line cache in video_render_line). */
+extern uint32_t video_epoch;
+extern int video_po_dirty;
+/* The last published frame differs from the one before it (the line cache drew something): 0, the display keeps
+ * what it uploaded. */
+int video_frame_changed(void); /* palette or OAM written since the last line drawn */
 void video_affine_ref_written(int engine, int bg); /* BGxX/BGxY written: reload the internal reference */
 
 void video_reset(void);

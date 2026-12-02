@@ -69,12 +69,27 @@ uint32_t rt_r8_slow(uint32_t a) {
 }
 void rt_w32_slow(uint32_t a, uint32_t v) {
     uint8_t *p = host_ptr(a);
-    if (p) { memcpy(p, &v, 4); return; }
+    if (p) {
+        if ((a >> 24) - 5u < 3u && memcmp(p, &v, 4)) { /* changed (games copy the same tiles and maps every frame) */
+            if ((a >> 24) == 6) video_epoch++;
+            else video_po_dirty = 1;
+        }
+        memcpy(p, &v, 4);
+        return;
+    }
     if ((a >> 24) == 0x04) io_write(a, v, 4);
 }
 void rt_w16_slow(uint32_t a, uint32_t v) {
     uint8_t *p = host_ptr(a);
-    if (p) { uint16_t h = (uint16_t)v; memcpy(p, &h, 2); return; }
+    if (p) {
+        uint16_t h = (uint16_t)v;
+        if ((a >> 24) - 5u < 3u && memcmp(p, &h, 2)) {
+            if ((a >> 24) == 6) video_epoch++;
+            else video_po_dirty = 1;
+        }
+        memcpy(p, &h, 2);
+        return;
+    }
     if ((a >> 24) == 0x04) io_write(a, v, 2);
 }
 void rt_w8_slow(uint32_t a, uint32_t v) {
@@ -106,6 +121,7 @@ void memory_state(RtStateIO *s) {
     RT_STATE(s, rt_palette);
     RT_STATE(s, rt_oam);
     RT_STATE(s, rt_vram);
+    video_epoch++;
     RT_STATE(s, rt_io);
     /* States saved before the runtime provided a MAC address would keep failing DS Protect. */
     if (rt_state_loading(s) && rt_console_mac_missing()) rt_write_console_mac();

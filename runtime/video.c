@@ -37,7 +37,11 @@ static void map(uint8_t **table, unsigned table_pages, uint32_t region_off, int 
     }
 }
 
+uint32_t video_epoch;
+int video_po_dirty;
+
 void video_vramcnt_written(void) {
+    video_epoch++;
     memset(abg, 0, sizeof abg); memset(bbg, 0, sizeof bbg); memset(aobj, 0, sizeof aobj);
     memset(bobj, 0, sizeof bobj); memset(lcdc, 0, sizeof lcdc);
     memset(abg_ext, 0, sizeof abg_ext); memset(bbg_ext, 0, sizeof bbg_ext);
@@ -825,6 +829,16 @@ static int panel_has_ui(const Engine *e) {
 
 /* skip_party: leave out the sprites that move with the camera (the scenery picture of camera smoothing).
  * shift: draw the sprites starting above row e->sel_rows that many columns left (Engine.sel_shift). */
+/* Clears the columns a line uses (width), not the whole buffer: the full one is 512 columns of 11 arrays, cleared
+ * up to four times per line, while the DS screen alone is 256. */
+static void objline_clear(ObjLine *ol, int width) {
+    size_t n = (size_t)width;
+    memset(ol->color, 0, n * sizeof *ol->color), memset(ol->prio, 0, n), memset(ol->alpha, 0, n), memset(ol->win, 0, n);
+    memset(ol->party, 0, n), memset(ol->ui, 0, n), memset(ol->placed, 0, n * sizeof *ol->placed);
+    memset(ol->under, 0, n * sizeof *ol->under), memset(ol->under_prio, 0, n);
+    memset(ol->hd.src, 0, n * sizeof *ol->hd.src), memset(ol->hd.pal, 0, n);
+}
+
 static void render_objs(const Engine *e, int y, uint32_t dispcnt, ObjLine *ol, int skip_party, int shift, int skip_ui) {
     int m = e->margin;
     if (m && e->held_bgs && (y < 0 || y >= SCREEN_H)) return; /* nor sprites (Engine.held_bgs): the character sank on below the cab */
@@ -2427,9 +2441,11 @@ static void render_engine_line(Engine *e, int y, uint32_t *out) {
         static HdLine bghd[4];
         static ObjLine ol, ol_all; /* ol_all: with the party, for the party layer (or the shifted picture) */
         static ObjLine ol_ui;      /* with the sprites in screen coordinates (zoom out) */
-        memset(bgline, 0, sizeof bgline);
-        if (hd_on) memset(bghd, 0, sizeof bghd);
-        memset(&ol, 0, sizeof ol);
+        for (int bg = 0; bg < 4; bg++) {
+            memset(bgline[bg], 0, (size_t)width * sizeof bgline[bg][0]);
+            if (hd_on) memset(bghd[bg].src, 0, (size_t)width * sizeof bghd[bg].src[0]), memset(bghd[bg].pal, 0, (size_t)width);
+        }
+        objline_clear(&ol, width);
         uint32_t mode = dispcnt & 7;
         int enabled[4] = {0};
         /* The 3D layer (engine A BG0 in 3D mode): its line in the buffer's columns, scrolled by BG0HOFS, and each
@@ -2514,17 +2530,17 @@ static void render_engine_line(Engine *e, int y, uint32_t *out) {
         if (objs || (dispcnt & 0x8000)) render_objs(e, y, dispcnt, &ol, e->party, 0, 1);
         if (e->obj_stretch) stretch_objs(e, &ol);
         if (e->party) {
-            memset(&ol_all, 0, sizeof ol_all);
+            objline_clear(&ol_all, width);
             if (objs || (dispcnt & 0x8000)) render_objs(e, y, dispcnt, &ol_all, 0, 0, 1);
         }
         if (e->sel_shift) {
-            memset(&ol_all, 0, sizeof ol_all);
+            objline_clear(&ol_all, width);
             if (objs || (dispcnt & 0x8000)) render_objs(e, y, dispcnt, &ol_all, 0, e->sel_shift, 1);
         }
         /* Zoom out: this line has the text box or a sprite in screen coordinates, for the UI layer. */
         int ui_line = 0;
         if (e->rows && on_screen) {
-            memset(&ol_ui, 0, sizeof ol_ui);
+            objline_clear(&ol_ui, width);
             if (objs || (dispcnt & 0x8000)) render_objs(e, y, dispcnt, &ol_ui, 0, 0, 0);
             ui_line = box || memchr(ol_ui.ui, 1, (size_t)width) || memchr(ol_ui.ui, 2, (size_t)width);
         }
@@ -2878,17 +2894,103 @@ advance:
     }
 }
 
+/* Line cache: most of Kira Game's frames repeat the last one (menus, a line of text waiting for a tap, the
+ * table between turns). A line is drawn again only when what it is drawn from changed since the last frame: the
+ * engine's registers (the whole block, scroll, windows, blending and master brightness included), its affine
+ * reference points, the 3D layer's line and any write to palette, VRAM or OAM (video_epoch). Otherwise frame[]
+ * keeps the line it has, and only the affine points move on as drawing would move them. Off for the features
+ * that draw outside the line (widescreen margins, zoom out, camera smoothing, HD graphics mods). */
+typedef struct LineSig {
+    uint8_t regs[0x70];
+    int32_t ref[4];
+    uint32_t epoch, gx, palette, oam;
+    uint8_t valid;
+} LineSig;
+static LineSig line_sig[2][SCREEN_H];
+/* By engine: its palette (BG and OBJ) and OAM, hashed at its frame's first line; games copy both every frame,
+ * mostly unchanged, so their content is compared, not their writes. Changed mid-frame, the line still differs:
+ * the hash is taken again whenever a write to them is seen (palette_oam_writes, memory.c). */
+static uint32_t frame_palette[2], frame_oam[2];
+static int line_cache_off = -1;
+/* This frame drew anything (a line, a new 3D layer): if not, the display keeps the frame it has (present_changed). */
+static int frame_dirty = 1, present_changed = 1;
+
+static uint32_t hash_words(const uint32_t *p, int n) {
+    uint32_t h = 0x811C9DC5u;
+    for (int i = 0; i < n; i++) h = (h ^ p[i]) * 0x01000193u;
+    return h;
+}
+
+static int line_cached(Engine *e, int y) {
+    if (line_cache_off < 0) line_cache_off = SDL_getenv("EGG_NO_LINE_CACHE") != NULL;
+    if (y < 0 || y >= SCREEN_H) return 0;
+    LineSig *old = &line_sig[e->id][y];
+    /* hd_on only for the 3D layer's resolution: the line's HD sources (hd_frame) stay with its pixels. With HD
+     * graphics mods, their tiles are looked up again each frame: drawn. */
+    if (line_cache_off || gfxmod_hd_scale() > 0 || e->margin || e->rows || e->sel_shift || e->party || e->still_bgs || e->obj_stretch ||
+        e->view_x || e->view_y || e->track_top) {
+        old->valid = 0;
+        return 0;
+    }
+    for (int i = 0; i < 2; i++) if (e->ref_reload[i]) reload_ref(e, i);
+    LineSig now;
+    for (uint32_t o = 0; o < sizeof now.regs; o += 2) {
+        uint16_t v = reg16(e, o);
+        memcpy(&now.regs[o], &v, 2);
+    }
+    now.ref[0] = e->ref_x[0], now.ref[1] = e->ref_y[0], now.ref[2] = e->ref_x[1], now.ref[3] = e->ref_y[1];
+    now.epoch = video_epoch;
+    now.palette = frame_palette[e->id], now.oam = frame_oam[e->id];
+    now.gx = 0;
+    uint32_t dispcnt = reg32(e, 0);
+    if (e->id == 0 && (dispcnt & 0x108) == 0x108) {
+        const uint32_t *g = gx_line(row_line(e, y));
+        now.gx = g ? hash_words(g, SCREEN_W) | 1 : 0;
+    }
+    now.valid = 1;
+    int same = old->valid && !memcmp(old->regs, now.regs, sizeof now.regs) && !memcmp(old->ref, now.ref, sizeof now.ref) &&
+               old->epoch == now.epoch && old->gx == now.gx && old->palette == now.palette && old->oam == now.oam;
+    *old = now;
+    if (!same) return 0;
+    for (int i = 0; i < 2; i++) { /* as drawing the line would */
+        e->ref_x[i] += (int16_t)reg16(e, 0x22 + 0x10 * i);
+        e->ref_y[i] += (int16_t)reg16(e, 0x26 + 0x10 * i);
+    }
+    return 1;
+}
+
 void video_render_line(int line) {
-    if (line == 0) hd_on = gfxmod_hd_scale() > 0 || gx_scale() > 1, gx_frame_start();
+    if (line == 0) {
+        hd_on = gfxmod_hd_scale() > 0 || gx_scale() > 1;
+        frame_dirty = gx_frame_start(); /* a new 3D layer: drawn larger from its own pixels, even where its native ones match */
+    }
     for (int i = 0; i < 2; i++) {
         Engine *e = &engines[i];
         if (line == 0) engine_frame_start(e);
+        if (line == 0 || video_po_dirty) { /* the palette and OAM as this line has them */
+            frame_palette[i] = hash_words((const uint32_t *)(const void *)&rt_palette[e->pal], 0x400 / 4);
+            frame_oam[i] = hash_words((const uint32_t *)(const void *)&rt_oam[e->oam], 0x400 / 4);
+        }
         int y0 = line ? line : -e->rows, y1 = line + (line == SCREEN_H - 1 ? e->rows : 0);
         for (int y = y0; y <= y1; y++) {
             /* A row drawn as another line (effect_rows): with what the game's HDMA writes for that line. */
             int as = row_line(e, y);
             static WsHdmaSaved saved;
             if (as != line) ws_hdma_line(as, &saved);
+            if (as == line && line_cached(e, y)) {
+                static int check = -1;
+                if (check < 0) check = SDL_getenv("EGG_CHECK_LINE_CACHE") != NULL;
+                if (!check) continue;
+                /* EGG_CHECK_LINE_CACHE: draw it anyway and compare (the affine points as before the skip) */
+                static uint32_t again[VIDEO_LINE_MAX];
+                for (int k = 0; k < 2; k++) {
+                    e->ref_x[k] -= (int16_t)reg16(e, 0x22 + 0x10 * k);
+                    e->ref_y[k] -= (int16_t)reg16(e, 0x26 + 0x10 * k);
+                }
+                render_engine_line(e, y, again);
+                if (memcmp(again, &frame[i][FROW(e, y)], SCREEN_W * sizeof *again)) rt_log("line cache: engine %d line %d differs", i, y);
+                continue;
+            }
             render_engine_line(e, y, &frame[i][FROW(e, y)]);
             if (as != line) ws_hdma_restore(&saved);
         }
@@ -3047,6 +3149,7 @@ void video_end_frame(void) {
     present_dx = frame_dx, present_dy = frame_dy, present_cut = frame_cut;
     present_time = SDL_GetTicksNS();
     present_serial++;
+    present_changed = frame_dirty || line_cache_off;
     SDL_UnlockMutex(present_lock);
 }
 
@@ -3077,6 +3180,13 @@ int video_copy_frame(uint32_t *top, uint32_t *bottom, uint32_t *main, int *main_
     }
     SDL_UnlockMutex(present_lock);
     return w;
+}
+
+int video_frame_changed(void) {
+    SDL_LockMutex(present_lock);
+    int c = present_changed;
+    SDL_UnlockMutex(present_lock);
+    return c;
 }
 
 uint64_t video_frame_serial(int *camera_dx, int *camera_dy, int *cut, uint64_t *time_ns) {
