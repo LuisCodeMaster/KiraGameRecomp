@@ -37,6 +37,9 @@ static uint32_t dump_r32(uint32_t a) { return dump_r16(a) | dump_r16(a + 2) << 1
 static void dump_w16(uint32_t a, uint16_t v) {
     if (a - MEM_BASE + 1 < dump_mem_size) dump_mem[a - MEM_BASE] = (uint8_t)v, dump_mem[a - MEM_BASE + 1] = (uint8_t)(v >> 8);
 }
+static void dump_w8(uint32_t a, uint8_t v) {
+    if (a - MEM_BASE < dump_mem_size) dump_mem[a - MEM_BASE] = v;
+}
 static void dump_w32(uint32_t a, uint32_t v) { dump_w16(a, (uint16_t)v), dump_w16(a + 2, (uint16_t)(v >> 16)); }
 
 static float *dump_pcm; /* the effect's output, float stereo */
@@ -62,6 +65,13 @@ static void dump_capture(const float *buf, uint32_t frames) {
 #define spu_ch dump_spu_ch
 #define spu_master dump_spu_master
 #define spu_mod dump_spu_mod
+#define spu_cap dump_spu_cap
+#define spu_out_left dump_spu_out_left
+#define spu_out_right dump_spu_out_right
+#define spu_ch1_unmixed dump_spu_ch1_unmixed
+#define spu_ch3_unmixed dump_spu_ch3_unmixed
+#define spu_capture_state dump_spu_capture_state
+#define rt_w8 dump_w8
 #define spu_open_output dump_spu_open_output
 #define spu_reset dump_spu_reset
 #define spu_start dump_spu_start

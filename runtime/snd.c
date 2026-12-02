@@ -1003,13 +1003,25 @@ static void command(uint32_t id, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t
     case CMD_PLAYER_GLOBAL_VAR: if (var_addr(0, (int)(a0 & 15) + 16)) rt_w16(var_addr(0, (int)(a0 & 15) + 16), (uint16_t)a1); break;
     case CMD_START_TIMER:
         for_channels(a0, ch_start, 0);
+        for (int i = 0; i < 2; i++) if (a1 >> i & 1) spu_cap[i].active = 1, spu_cap[i].pos = 0;
         alarm_timers(a2, 1);
         break;
     case CMD_STOP_TIMER:
         for_channels(a0, ch_stop, 0);
+        for (int i = 0; i < 2; i++) if (a1 >> i & 1) spu_cap[i].active = 0;
         alarm_timers(a2, 0);
         break;
     case CMD_SETUP_CHANNEL_PCM: setup_channel_pcm(a0, a1, a2, a3); break;
+    case CMD_SETUP_CAPTURE: { /* a0 buffer, a1 length in words, a2: capture << 31 | PCM8 << 30 | repeat << 29 */
+        SpuCapture *c = &spu_cap[a2 >> 31];
+        c->addr = a0, c->len = a1 * 4, c->pcm8 = a2 >> 30 & 1, c->repeat = a2 >> 29 & 1;
+        c->timer = spu_ch[a2 >> 31 ? 3 : 1].timer; /* played back on channel 1 / 3, set up just before */
+        c->active = 0, c->pos = 0;
+        break;
+    }
+    case CMD_OUTPUT_SELECTOR:
+        spu_out_left = a0 & 3, spu_out_right = a1 & 3, spu_ch1_unmixed = a2 & 1, spu_ch3_unmixed = a3 & 1;
+        break;
     case CMD_SETUP_ALARM:
         if (a0 < SND_ALARMS) alarms[a0] = (SndAlarm){a1, a2, a3 & 0xFF, 0, 0};
         break;
@@ -1034,8 +1046,7 @@ static void command(uint32_t id, uint32_t a0, uint32_t a1, uint32_t a2, uint32_t
     case CMD_INVALIDATE_BANK:
     case CMD_INVALIDATE_WAVE: invalidate((int)id, a0, a1); break;
     case CMD_SURROUND_DECAY:
-    case CMD_MASTER_PAN:
-    case CMD_OUTPUT_SELECTOR: break; /* no effect on the mixed output we produce */
+    case CMD_MASTER_PAN: break; /* no effect on the mixed output we produce */
     default: {
         static uint64_t warned;
         if (id < 64 && !(warned & (1ull << id))) {

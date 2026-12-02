@@ -61,11 +61,16 @@ void spu_open_output(void) {
     SDL_ResumeAudioStreamDevice(stream);
 }
 
+SpuCapture spu_cap[2];
+int spu_out_left, spu_out_right, spu_ch1_unmixed, spu_ch3_unmixed;
+
 void spu_reset(void) {
     memset(spu_ch, 0, sizeof spu_ch);
     memset(spu_mod, 0, sizeof spu_mod);
     spu_master = 1.0f;
     frac_frames = 0;
+    memset(spu_cap, 0, sizeof spu_cap);
+    spu_out_left = spu_out_right = spu_ch1_unmixed = spu_ch3_unmixed = 0;
 }
 
 static uint32_t adpcm_loop_nibble(const SpuChannel *c) { return c->loop_start > 4 ? (c->loop_start - 4) * 2 : 0; }
@@ -244,25 +249,72 @@ static void output(const float *buf, uint32_t frames) {
     }
 }
 
+void spu_capture_state(RtStateIO *s) {
+    struct { SpuCapture cap[2]; int sel[4]; } st = {{spu_cap[0], spu_cap[1]}, {spu_out_left, spu_out_right, spu_ch1_unmixed, spu_ch3_unmixed}};
+    int had = rt_state_optional(s, "spu_capture", &st, sizeof st);
+    if (!rt_state_loading(s)) return;
+    if (!had) SDL_zero(st);
+    spu_cap[0] = st.cap[0], spu_cap[1] = st.cap[1];
+    spu_out_left = st.sel[0], spu_out_right = st.sel[1], spu_ch1_unmixed = st.sel[2], spu_ch3_unmixed = st.sel[3];
+}
+
+/* The mixer's frames into a capture's buffer, at its channel's rate (the sample due at each step). */
+static void capture(SpuCapture *c, const float *mix, int side, uint32_t frames, double step) {
+    uint32_t n = c->len / (c->pcm8 ? 1 : 2);
+    if (!c->active || !n) return;
+    for (uint32_t i = 0; i < frames; i++) {
+        double next = c->pos + step;
+        for (uint32_t k = (uint32_t)SDL_ceil(c->pos); k < next; k++) {
+            if (k >= n && !c->repeat) { c->active = 0; return; }
+            float v = SDL_clamp(mix[i * 2 + side], -1.0f, 1.0f);
+            if (c->pcm8) rt_w8(c->addr + k % n, (uint8_t)(int8_t)(v * 127));
+            else rt_w16(c->addr + k % n * 2, (uint16_t)(int16_t)(v * 32767));
+        }
+        c->pos = next;
+        if (c->pos >= n) c->pos -= n;
+    }
+}
+
 void spu_render(double seconds, int speed, uint16_t normal, uint16_t muted, int music_speed) {
-    static float buf[SPU_RATE / 10 * 2];
+    static float buf[SPU_RATE / 10 * 2], wet[2][SPU_RATE / 10 * 2];
     frac_frames += seconds * SPU_RATE;
     uint32_t frames = (uint32_t)frac_frames;
     if (frames > SPU_RATE / 10) frames = SPU_RATE / 10; /* host stall: drop the rest */
     frac_frames -= (uint32_t)frac_frames;
     if (frames == 0) return;
     memset(buf, 0, frames * 2 * sizeof(float));
+    /* Routed through the capture: channels 1 and 3 play what the mixer (without them) was, once the ARM9 has had
+     * it, and only they reach the speakers. They are never muted (the effects' mute is already in the mix). */
+    int routed = spu_out_left || spu_out_right;
+    if (routed) memset(wet[0], 0, frames * 2 * sizeof(float)), memset(wet[1], 0, frames * 2 * sizeof(float));
     for (int ch = 0; ch < SPU_CHANNELS; ch++) {
         SpuChannel *c = &spu_ch[ch];
         if (!c->active) continue;
+        int back = routed && (ch == 1 || ch == 3);
         uint32_t timer = SDL_clamp(c->timer, 0x10u, 0xFFFFu);
         double step = SPU_CLOCK / timer / SPU_RATE * (normal >> ch & 1 ? 1 : speed);
-        float vol = muted >> ch & 1 ? 0 : c->volume; /* muted: still played, so it ends on time */
+        float vol = muted >> ch & 1 && !back ? 0 : c->volume; /* muted: still played, so it ends on time */
         float gl = vol * (127 - c->pan) / 127.0f, gr = vol * c->pan / 127.0f;
-        if (c->format == SPU_PSG) mix_psg(c, ch, buf, frames, gl, gr, step);
-        else mix_pcm(c, buf, frames, gl, gr, step);
+        float *to = back ? wet[ch == 3] : buf;
+        if (c->format == SPU_PSG) mix_psg(c, ch, to, frames, gl, gr, step);
+        else mix_pcm(c, to, frames, gl, gr, step);
     }
     music_mix(buf, frames, music_speed, speed, muted != 0);
+    if (routed) {
+        for (int i = 0; i < 2; i++) {
+            SpuCapture *c = &spu_cap[i];
+            int ch = i ? 3 : 1;
+            capture(c, buf, i, frames, SPU_CLOCK / SDL_clamp(c->timer, 0x10u, 0xFFFFu) / SPU_RATE * (normal >> ch & 1 ? 1 : speed));
+        }
+        for (uint32_t f = 0; f < frames; f++) {
+            float mixl = buf[f * 2], mixr = buf[f * 2 + 1];
+            if (!spu_ch1_unmixed) mixl += wet[0][f * 2], mixr += wet[0][f * 2 + 1];
+            if (!spu_ch3_unmixed) mixl += wet[1][f * 2], mixr += wet[1][f * 2 + 1];
+            float sel[4][2] = {{mixl, mixr}, {wet[0][f * 2], wet[0][f * 2 + 1]}, {wet[1][f * 2], wet[1][f * 2 + 1]},
+                               {wet[0][f * 2] + wet[1][f * 2], wet[0][f * 2 + 1] + wet[1][f * 2 + 1]}};
+            buf[f * 2] = sel[spu_out_left][0], buf[f * 2 + 1] = sel[spu_out_right][1];
+        }
+    }
     { /* EGG_LOG_SPU: once a second, the peak and the channels playing */
         static int log_spu = -1;
         static double t;

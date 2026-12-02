@@ -37,6 +37,23 @@ typedef struct SpuMod {
 } SpuMod;
 extern SpuMod spu_mod[SPU_CHANNELS];
 
+/* Sound capture (SND command SETUP_CAPTURE): capture 0 records the left mixer, 1 the right, into a looping buffer
+ * in main RAM, which channel 1 / 3 play back. With the output selector routing channels 1 and 3 to the speakers
+ * (and out of the mixer), what is heard is the captured mix after the ARM9 has worked on it (NNS's capture effect:
+ * its alarm handler rewrites each half of the buffer). Saved as an optional state block: a state from before has
+ * none, and its buffers, never written then, play silence as they did. */
+typedef struct SpuCapture {
+    uint32_t addr, len;   /* buffer; bytes */
+    uint32_t timer;       /* clock cycles per sample (its channel's) */
+    int active, pcm8, repeat;
+    double pos;           /* samples written */
+} SpuCapture;
+extern SpuCapture spu_cap[2];
+/* SND_SetOutputSelector: left and right output (0 mixer, 1 channel 1, 2 channel 3, 3 both), and channel 1 / 3 kept
+ * out of the mixer. All 0: the mixer to both speakers, as before any is set. */
+extern int spu_out_left, spu_out_right, spu_ch1_unmixed, spu_ch3_unmixed;
+void spu_capture_state(RtStateIO *s);
+
 void spu_open_output(void);    /* host thread, once at startup */
 void spu_reset(void);
 void spu_start(int ch);        /* key on: restart playback with the channel's current settings */

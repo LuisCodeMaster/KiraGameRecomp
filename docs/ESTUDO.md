@@ -54,7 +54,11 @@ O resto que parecia suspeito é normal:
   deixa a primeira pausada e a solta depois com outro comando 4 (valor 0);
 - comandos 22, 25 e 26 com o 14 e o 17 nos canais 1 e 3: o jogo liga a captura de áudio (`SND_SetupCapture`)
   e manda a saída final pelos canais 1 e 3, que tocam o que foi capturado (o esquema de efeito/amostragem do
-  NNS). A captura não é emulada; o recomp toca a mistura direta e os canais 1 e 3 ficam em silêncio. Se um dia
-  o jogo depender do efeito (eco, filtro) ou de ler o nível do som, é aqui que se mexe.
+  NNS). Agora é emulada (spu.c): a mistura sem os canais 1 e 3 é gravada nos buffers da RAM (0x020a86e0 e
+  0x020a8ee0, 1024 amostras PCM16 cada, no ritmo do canal), o alarme 0 avisa o ARM9 a cada meia volta para ele
+  mexer no buffer, e o que sai nos alto-falantes é o que os canais 1 e 3 tocam de volta, como no aparelho
+  (uns 30 ms de atraso, também como no aparelho). Na abertura o efeito do jogo deixa o som igual (correlação
+  0,995 com a mistura direta); se alguma cena aplicar filtro ou eco, agora ele aparece. Estados salvos antes
+  disso não têm o bloco `spu_capture` e voltam a tocar a mistura direta.
 
 Para conferir: `EGG_LOG_SPU=1` mostra os canais e o pico a cada segundo; `EGG_WAV=arquivo.wav` grava a saída.

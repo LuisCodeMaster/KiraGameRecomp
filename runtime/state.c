@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "rt.h"
+#include "sound.h"
 #include "widescreen.h"
 
 #define STATE_MAGIC "EGGSTATE"
@@ -106,6 +107,7 @@ static void all_state(RtStateIO *s) {
     spu_state(s);
     threads_state(s);
     ws_state(s); /* optional */
+    spu_capture_state(s); /* optional */
 }
 
 static int run(const char *path, int mode) {
