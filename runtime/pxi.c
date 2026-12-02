@@ -86,7 +86,7 @@ uint32_t pxi_recv(void) {
 
 /* ---- ARM7 side ---- */
 
-enum { TAG_RTC = 5, TAG_TOUCHPANEL = 6, TAG_SOUND = 7, TAG_CARD = 11 };
+enum { TAG_RTC = 5, TAG_TOUCHPANEL = 6, TAG_SOUND = 7, TAG_WM = 10, TAG_CARD = 11 };
 
 /* RTC: requests carry the command in bits 8-14; the ARM7 stores BCD date/time in shared memory and
  * replies (command << 8) | result. */
@@ -149,6 +149,44 @@ static void tp_request(uint32_t data) {
     arm7_send(TAG_TOUCHPANEL | ((1u << 24) | cmd << 8) << 6);
 }
 
+/* Local wireless (WM, the Versus mode): no radio. The ARM7 side is answered as a DS alone in the room would answer
+ * it: each request (the address of {u16 api id, u16 argc, args...}) is marked accepted (bit 15 of its id, which
+ * the ARM9 waits for before reusing the buffer), the WM state in the status buffer moves as the real one does, and
+ * the result goes back as a WMCallback (u16 apiid, u16 errcode, u16 wlCmdID, u16 wlResult, u16 state...) in the
+ * answer buffer that Initialize gave, its address over the FIFO. A scan never finds a parent and a parent never
+ * gets a child: Create and Join wait, and Back leaves them. */
+enum { WM_API_INITIALIZE = 0, WM_API_RESET = 1, WM_API_END = 2, WM_API_START_PARENT = 8, WM_API_END_PARENT = 9,
+       WM_API_START_SCAN = 10, WM_API_END_SCAN = 11, WM_API_DISCONNECT = 13, WM_API_START_SCAN_EX = 38 };
+enum { WM_STATE_READY = 0, WM_STATE_IDLE = 2, WM_STATE_SCAN = 5, WM_STATE_PARENT = 7 };
+enum { WM_STATECODE_PARENT_START = 0, WM_STATECODE_PARENT_NOT_FOUND = 4 };
+static uint32_t wm_answers, wm_status; /* Initialize's answer and status buffers, 0: none yet */
+
+static void wm_request(uint32_t req) {
+    uint32_t api = rt_r16(req) & 0x7FFF;
+    rt_w16(req, (uint16_t)(api | 0x8000)); /* accepted */
+    if (api == WM_API_INITIALIZE) wm_status = rt_r32(req + 8), wm_answers = rt_r32(req + 12);
+    if (!wm_answers) return;
+    int state = -1, code = 0;
+    switch (api) {
+    case WM_API_INITIALIZE:
+    case WM_API_RESET:
+    case WM_API_END_PARENT:
+    case WM_API_END_SCAN:
+    case WM_API_DISCONNECT: state = WM_STATE_IDLE; break;
+    case WM_API_END: state = WM_STATE_READY; break;
+    case WM_API_START_PARENT: state = WM_STATE_PARENT, code = WM_STATECODE_PARENT_START; break;
+    case WM_API_START_SCAN:
+    case WM_API_START_SCAN_EX: state = WM_STATE_SCAN, code = WM_STATECODE_PARENT_NOT_FOUND; break;
+    }
+    if (state >= 0 && wm_status) rt_w16(wm_status, (uint16_t)state);
+    rt_log("wm: api %u answered (no radio: no other DS is ever found)", api);
+    for (uint32_t i = 0; i < 0x40; i += 4) rt_w32(wm_answers + i, 0);
+    rt_w16(wm_answers, (uint16_t)api);
+    rt_w16(wm_answers + 2, 0); /* WM_ERRCODE_SUCCESS */
+    rt_w16(wm_answers + 8, (uint16_t)code);
+    arm7_send(TAG_WM | wm_answers << 6);
+}
+
 static void arm7_receive(uint32_t v) {
     uint32_t tag = v & 0x1F, data = v >> 6;
     if (log_pxi < 0) log_pxi = getenv("EGG_LOG_PXI") != NULL;
@@ -164,6 +202,9 @@ static void arm7_receive(uint32_t v) {
         break;
     case TAG_SOUND:
         if (data) snd_command_list(data);
+        break;
+    case TAG_WM:
+        if (data) wm_request(0x02000000 | (data & 0x3FFFFFF));
         break;
     default:
         break;
@@ -183,6 +224,7 @@ void pxi_reset(void) {
     fifocnt = 0;
     recv_head = recv_count = recv_last = 0;
     card_cmd = 0;
+    wm_answers = wm_status = 0;
     card_expect_cmd_ptr = 0;
     snd_reset();
 }
