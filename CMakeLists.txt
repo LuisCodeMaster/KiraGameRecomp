@@ -1,0 +1,247 @@
+cmake_minimum_required(VERSION 3.25)
+project(KiraGameRecomp C)  # runtime baseado no Egg of Time (Power Pudu, MIT)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+
+# SDL3: an installed package (Windows SDK zip, Homebrew, distro), else built from the pinned source release
+# (Ubuntu 24.04 and other distros without SDL3 packages; needs the X11/Wayland/ALSA/PulseAudio development
+# packages for a usable window and sound).
+find_package(SDL3 CONFIG QUIET)
+if(NOT SDL3_FOUND)
+    message(STATUS "SDL3 not installed: building SDL 3.4.18 from source")
+    include(FetchContent)
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(SDL3
+        URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.tar.gz
+        URL_HASH SHA256=9c75cf16330322c217dedd2e0609f1124f1b54b8633e763467b4684d0f4334a3)
+    FetchContent_MakeAvailable(SDL3)
+endif()
+
+# FFmpeg (libavformat, libavcodec, libavutil, libswscale, libswresample) plays the replacement cutscenes of movie
+# mods (runtime/movie.c): Windows, a shared build's folder in CMAKE_PREFIX_PATH (its DLLs are copied next to the
+# executable); macOS, Homebrew; Linux, the distro's development packages.
+find_path(FFMPEG_INCLUDE_DIR libavcodec/avcodec.h REQUIRED)
+set(FFMPEG_LIBRARIES)
+foreach(lib avformat avcodec avutil swscale swresample)
+    find_library(FFMPEG_${lib}_LIBRARY ${lib} REQUIRED)
+    list(APPEND FFMPEG_LIBRARIES ${FFMPEG_${lib}_LIBRARY})
+endforeach()
+
+# RetroAchievements (runtime/cheevos.c): rcheevos, built from its pinned source release, talks to the server through
+# libcurl: Windows, curl's official mingw build in CMAKE_PREFIX_PATH (its DLL is copied next to the executable);
+# macOS, the system's; Linux, the distro's development package.
+find_package(CURL REQUIRED)
+include(FetchContent)
+FetchContent_Declare(rcheevos
+    URL https://github.com/RetroAchievements/rcheevos/archive/refs/tags/v12.5.0.tar.gz
+    URL_HASH SHA256=e6df83de4e18f0a19206e711e1e589624dcfcf6bf529c14f6dd2bb2d1ced983f)
+FetchContent_MakeAvailable(rcheevos)
+file(GLOB RCHEEVOS_SOURCES ${rcheevos_SOURCE_DIR}/src/*.c ${rcheevos_SOURCE_DIR}/src/rapi/*.c
+     ${rcheevos_SOURCE_DIR}/src/rcheevos/*.c ${rcheevos_SOURCE_DIR}/src/rhash/*.c)
+list(FILTER RCHEEVOS_SOURCES EXCLUDE REGEX "/(rc_libretro|cdreader|hash_disc|hash_zip|hash_encrypted|aes)\.c$")
+add_library(rcheevos STATIC ${RCHEEVOS_SOURCES})
+target_include_directories(rcheevos PUBLIC ${rcheevos_SOURCE_DIR}/include)
+# rc_client identifies the game by its hash; only cartridge hashes (the DS ROM's) are built.
+target_compile_definitions(rcheevos PUBLIC RC_CLIENT_SUPPORTS_HASH RC_HASH_NO_DISC RC_HASH_NO_ZIP RC_HASH_NO_ENCRYPTED)
+target_compile_options(rcheevos PRIVATE -w)
+# rcheevos calls POSIX strdup and strncasecmp, which glibc hides under strict -std=c11: gnu11 for it.
+set_target_properties(rcheevos PROPERTIES C_EXTENSIONS ON)
+if(WIN32)
+    # rc_client's clock, mingw's clock_gettime, is in winpthreads: linked in statically, so no DLL beside the executable.
+    target_link_libraries(rcheevos PUBLIC -l:libwinpthread.a)
+endif()
+
+# The version the runtime gives RetroAchievements (its user agent); releases set it to their tag.
+set(EGG_VERSION "dev" CACHE STRING "Version of this build")
+
+set(RUNTIME_SOURCES
+    runtime/main.c
+    runtime/boot.c
+    runtime/controls.c
+    runtime/cpu.c
+    runtime/display.c
+    runtime/game_build.c
+    runtime/gfx_dump.c
+    runtime/gfx_font.c
+    runtime/gfx_mod.c
+    runtime/minimap.c
+    runtime/gfx_rom.c
+    runtime/card.c
+    runtime/cheats.c
+    runtime/cheevos.c
+    runtime/gx.c
+    runtime/hw.c
+    runtime/inflate.c
+    runtime/memory.c
+    runtime/movie.c
+    runtime/music.c
+    runtime/sdat.c
+    runtime/sound_dump.c
+    runtime/sound_mod.c
+    runtime/patches.c
+    runtime/pxi.c
+    runtime/rompatch.c
+    runtime/rt_dispatch.c
+    runtime/sched.c
+    runtime/snd.c
+    runtime/spu.c
+    runtime/state.c
+    runtime/steam_edges.c
+    runtime/steam_music.c
+    runtime/steam_presence.c
+    runtime/steam_text.c
+    runtime/local_achievements.c
+    runtime/system_menu.c
+    runtime/selftest.c
+    runtime/shader.c
+    runtime/shader_glsl.c
+    runtime/single_screen.c
+    runtime/thread.c
+    runtime/translation.c
+    runtime/ui_font.c
+    runtime/ui_text.c
+    runtime/video.c
+    runtime/widescreen.c)
+
+# Single screen mode: the boot and title screens laid out on the top screen, the top screen alone shown by
+# default, Classic (one-screen) battles by default. OFF keeps the DS's two-screen presentation and defaults,
+# for ports to devices with two screens.
+option(EGG_SINGLE_SCREEN "Lay the game out for one screen" ON)
+if(EGG_SINGLE_SCREEN)
+    add_compile_definitions(EGG_SINGLE_SCREEN=1)
+else()
+    add_compile_definitions(EGG_SINGLE_SCREEN=0)
+endif()
+
+# EGG_RUNTIME_ONLY=ON builds the executable without the game library (no ROM needed): CI and releases, on
+# machines that must not hold ROM-derived data. A release builds the game library on the player's machine
+# (runtime/game_build.c, scripts/package.py).
+option(EGG_RUNTIME_ONLY "Build only the runtime executable (CI, releases)" OFF)
+
+add_executable(eggoftime ${RUNTIME_SOURCES})
+# The executable exports the runtime (RT_API in runtime/recomp.h) to the game library; on Windows that also
+# writes its import library, libeggoftime.a, which the game library links against.
+set_target_properties(eggoftime PROPERTIES OUTPUT_NAME "KiraGameRecomp" ENABLE_EXPORTS ON
+    IMPORT_PREFIX "" IMPORT_SUFFIX ".a" ARCHIVE_OUTPUT_NAME "libeggoftime")
+if(WIN32)
+    target_link_options(eggoftime PRIVATE -Wl,--export-all-symbols)
+    # Executable icon (also used by SDL for the window and taskbar).
+    enable_language(RC)
+    target_sources(eggoftime PRIVATE res/icon.rc)
+endif()
+target_compile_options(eggoftime PRIVATE -Wall -Wextra -fwrapv $<$<BOOL:${EGG_RUNTIME_ONLY}>:-Werror>)
+target_include_directories(eggoftime PRIVATE ${FFMPEG_INCLUDE_DIR})
+target_compile_definitions(eggoftime PRIVATE EGG_VERSION="${EGG_VERSION}")
+target_link_libraries(eggoftime PRIVATE SDL3::SDL3 ${FFMPEG_LIBRARIES} rcheevos CURL::libcurl)
+if(UNIX)
+    target_link_libraries(eggoftime PRIVATE m)
+endif()
+if(UNIX AND NOT APPLE)
+    # Only $ORIGIN, not the build machine's library folders: the Linux release keeps FFmpeg next to the executable.
+    set_target_properties(eggoftime PROPERTIES
+        BUILD_WITH_INSTALL_RPATH ON
+        INSTALL_RPATH "$ORIGIN")
+endif()
+
+if(WIN32 AND TARGET SDL3::SDL3-shared)
+    add_custom_command(TARGET eggoftime POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3-shared> $<TARGET_FILE_DIR:eggoftime>)
+endif()
+if(WIN32)
+    get_filename_component(FFMPEG_ROOT ${FFMPEG_INCLUDE_DIR} DIRECTORY)
+    file(GLOB FFMPEG_DLLS ${FFMPEG_ROOT}/bin/avformat-*.dll ${FFMPEG_ROOT}/bin/avcodec-*.dll ${FFMPEG_ROOT}/bin/avutil-*.dll
+         ${FFMPEG_ROOT}/bin/swscale-*.dll ${FFMPEG_ROOT}/bin/swresample-*.dll)
+    if(FFMPEG_DLLS)
+        add_custom_command(TARGET eggoftime POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${FFMPEG_DLLS} $<TARGET_FILE_DIR:eggoftime>)
+    endif()
+    get_filename_component(CURL_ROOT_DIR ${CURL_INCLUDE_DIRS} DIRECTORY)
+    file(GLOB CURL_DLLS ${CURL_ROOT_DIR}/bin/libcurl*.dll)
+    if(CURL_DLLS)
+        add_custom_command(TARGET eggoftime POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CURL_DLLS} $<TARGET_FILE_DIR:eggoftime>)
+    endif()
+endif()
+
+# The Steam helper (tools/steam_helper): a 32-bit program that loads the player's Steam copy's steam_api.dll, built
+# with the same compiler for 32-bit Windows (llvm-mingw targets both), next to the executable.
+if(WIN32)
+    set(EGG_STEAM_HELPER $<TARGET_FILE_DIR:eggoftime>/egg-steam.exe)
+    add_custom_command(TARGET eggoftime POST_BUILD
+        COMMAND ${CMAKE_C_COMPILER} --target=i686-w64-mingw32 -O2 -Wall -Wextra -mwindows -s
+                -o ${EGG_STEAM_HELPER} ${CMAKE_SOURCE_DIR}/tools/steam_helper/egg_steam.c -lshell32
+        COMMENT "Building the Steam helper (32-bit)")
+endif()
+
+# Movie, music, sound, translation, shader and graphics mods: empty mods/cutscenes, mods/music, mods/sounds,
+# mods/translation, mods/shaders and mods/graphics folders next to the executable, each with a readme (the list of file names, or how
+# to use the folder).
+add_custom_command(TARGET eggoftime POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:eggoftime>/mods/cutscenes
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/res/mods/cutscenes/readme.txt
+            $<TARGET_FILE_DIR:eggoftime>/mods/cutscenes
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:eggoftime>/mods/music
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/res/mods/music/readme.txt
+            $<TARGET_FILE_DIR:eggoftime>/mods/music
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:eggoftime>/mods/sounds
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/res/mods/sounds/readme.txt
+            $<TARGET_FILE_DIR:eggoftime>/mods/sounds
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:eggoftime>/mods/translation
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/res/mods/translation/readme.txt
+            $<TARGET_FILE_DIR:eggoftime>/mods/translation
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:eggoftime>/mods/shaders
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/res/mods/shaders/readme.txt
+            $<TARGET_FILE_DIR:eggoftime>/mods/shaders
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:eggoftime>/mods/graphics
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CMAKE_SOURCE_DIR}/res/mods/graphics/readme.txt
+            $<TARGET_FILE_DIR:eggoftime>/mods/graphics)
+
+# Slang shader mods run in librashader (runtime/shader.c), loaded at run time: a librashader library given here
+# (librashader.dll / .so / .dylib) is copied next to the executable.
+set(EGG_LIBRASHADER "" CACHE FILEPATH "librashader library to put next to the executable (Slang shaders)")
+if(EGG_LIBRASHADER)
+    get_filename_component(LIBRASHADER_EXT ${EGG_LIBRASHADER} LAST_EXT)
+    add_custom_command(TARGET eggoftime POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${EGG_LIBRASHADER}
+                $<TARGET_FILE_DIR:eggoftime>/librashader${LIBRASHADER_EXT})
+endif()
+
+if(EGG_RUNTIME_ONLY)
+    return()
+endif()
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+# Recompiled game code. Needs the dsd project (extract/ + config/) from NOTES.md. EGG_EXTRACT picks the extraction:
+# the game library is built for the version of the game it holds, and refuses to start with another's ROM.
+set(EGG_EXTRACT "${CMAKE_SOURCE_DIR}/extract" CACHE PATH "dsd extraction of the ROM to recompile")
+set(GEN_DIR ${CMAKE_BINARY_DIR}/gen)
+set(RECOMP_DIR ${CMAKE_SOURCE_DIR}/tools/recomp)
+file(GLOB_RECURSE RECOMP_CONFIG ${CMAKE_SOURCE_DIR}/config/*.txt)
+file(GLOB RECOMP_INPUTS ${RECOMP_DIR}/*.py ${RECOMP_DIR}/*.txt)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${RECOMP_INPUTS} ${RECOMP_CONFIG})
+execute_process(
+    COMMAND ${Python3_EXECUTABLE} -I ${RECOMP_DIR}/recomp.py ${CMAKE_SOURCE_DIR} ${GEN_DIR} --extract ${EGG_EXTRACT}
+    RESULT_VARIABLE recomp_result)
+if(NOT recomp_result EQUAL 0)
+    message(FATAL_ERROR "recompiler failed")
+endif()
+include(${GEN_DIR}/sources.cmake)
+
+# The game library: the recompiled code, in game/ next to the executable, loaded at start (rt_game_load). Release
+# builds make it on the player's machine instead (runtime/game_build.c); this target is the same build.
+add_library(eggoftime_game MODULE ${GEN_SOURCES})
+set_target_properties(eggoftime_game PROPERTIES PREFIX "" OUTPUT_NAME "eggoftime_game"
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/game LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/game)
+target_include_directories(eggoftime_game PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${GEN_DIR})
+target_compile_definitions(eggoftime_game PRIVATE RT_GAME_LIB)
+# Generated code: huge functions with many labels; keep optimisation moderate so builds stay fast.
+target_compile_options(eggoftime_game PRIVATE -O1 -w -fwrapv)
+target_link_libraries(eggoftime_game PRIVATE eggoftime)

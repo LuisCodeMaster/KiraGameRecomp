@@ -9,3 +9,10 @@ gen/
 build/
 __pycache__/
 *.o
+
+# saídas do build e dados do jogador
+rom/
+game/
+mods/
+local_achievements.ini
+*.log

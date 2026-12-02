@@ -1,10 +1,14 @@
 # Plano
 
-## Etapa 1: tela de título
-- Trazer o runtime do Egg of Time (SDL3), tirando o que é específico do Chrono Trigger: widescreen do mapa, minimapa, conquistas, Steam, patches do jogo.
-- Trocar as constantes do Chrono pelas do Kira Game (endereços do divisor em `thread.c`, código do jogo, tipo de save).
-- Inicializar: carregar o ARM9, copiar o cabeçalho pra `0x027FFE00` e chamar a entrada `0x02000800`.
-- Meta: o logo e a tela de título em 2D, sem 3D e sem som.
+## Etapa 1: tela de título (feita)
+- Runtime do Egg of Time trazido inteiro, com os endereços do sistema de threads do Kira Game:
+  `OSi_ThreadInfo` em `0x020a3d64`, salvar/restaurar o divisor em `0x0200a66c` e `0x0200a6ac`.
+- Resultado: logos da Konami, abertura do caderno, tela de título e, tocando na tela, o menu de modos.
+
+## Etapa 1b: limpeza do runtime
+- Tirar o que é só do Chrono Trigger: widescreen do mapa, minimapa, conquistas, Steam, cutscenes em vídeo
+  (FFmpeg) e RetroAchievements (libcurl), pra compilar no Windows com menos dependências.
+- Trocar os nomes e textos "Egg of Time" das janelas e mensagens.
 
 ## Etapa 2: retratos (3D com texturas)
 - Completar o motor 3D: texturas, paletas de textura, transparência.
