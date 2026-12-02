@@ -429,15 +429,7 @@ static int SDLCALL build_thread(void *unused) {
 
     set_step("Linking the game");
     char lib[1024];
-#ifdef SDL_PLATFORM_ANDROID
-    /* The game code: inside the APK (built with the ROM's extraction), else the copy the app took in at its first
-     * start (game/libeggoftime_game.so, chosen by the player: the public APK has no code of the game). */
-    data_path(lib, sizeof lib, "game/libeggoftime_game.so");
-    SDL_PathInfo lib_info;
-    if (!SDL_GetPathInfo(lib, &lib_info)) snprintf(lib, sizeof lib, "libeggoftime_game.so");
-#else
     data_path(lib, sizeof lib, GAME_LIBRARY);
-#endif
     const char **link = SDL_calloc((size_t)b.source_count + 16, sizeof *link);
     char (*objs)[1024] = SDL_calloc((size_t)b.source_count, sizeof *objs);
     int k = cc_command(link);
@@ -526,7 +518,15 @@ static int build(const char *log_path, const char *rom_path) {
 int game_build_prepare(const char *rom_arg) {
     char kit_id_path[1024], lib[1024], id_path[1024], log_path[1024];
     kit_path(kit_id_path, sizeof kit_id_path, "kit/kit.id");
+#ifdef SDL_PLATFORM_ANDROID
+    /* The game code: inside the APK (built with the ROM's extraction), else the copy the app took in at its first
+     * start (game/libeggoftime_game.so, chosen by the player: the public APK has no code of the game). */
+    data_path(lib, sizeof lib, "game/libeggoftime_game.so");
+    SDL_PathInfo lib_info;
+    if (!SDL_GetPathInfo(lib, &lib_info)) snprintf(lib, sizeof lib, "libeggoftime_game.so");
+#else
     data_path(lib, sizeof lib, GAME_LIBRARY);
+#endif
     data_path(id_path, sizeof id_path, "game/build.id");
     data_path(log_path, sizeof log_path, "game/build.log");
     size_t kit_len = 0;
