@@ -29,7 +29,45 @@ Precisa de: Python 3 com `capstone` (`pip install capstone`), o [ds-decomp](http
    build/KiraGameRecomp caminho/da/sua/rom.nds
    ```
 
-Use a ROM original, sem patch de tradução: os patches mudam o código do jogo.
+### Em inglês ou em português (ROM traduzida)
+
+O patch de tradução (o inglês da AGT Team, ou a sua tradução PT-BR feita com a mesma ferramenta) muda um pouco o código
+do jogo, para a fonte de largura variável. Por isso o recomp é gerado a partir da ROM traduzida, usando a japonesa
+original como referência de onde começa e termina cada função:
+
+```
+python scripts/preparar.py rom_traduzida.nds --original rom_japonesa.nds --checar
+cmake --build build
+build/KiraGameRecomp rom_traduzida.nds
+```
+
+O `scripts/patch_codigo.py` compara as duas ROMs e acha sozinho o código novo que o patch colocou (no patch da AGT
+são duas funções, em 0x0208827c e 0x020882b4). Para trocar de idioma, rode o `preparar.py` de novo com a outra ROM
+e compile.
+
+Para aplicar o patch em inglês: baixe o patch em agtteam.net/kiragame e aplique na sua ROM japonesa (com o patcher do
+site ou o xdelta). Nada do patch nem da ROM vai para este repositório.
+
+## Gráficos melhores
+
+**Resolução do 3D.** Os retratos e fundos do jogo são 3D (texturas em retângulos). Em *System Settings > Internal
+resolution*, o 3D passa a ser desenhado até 4x maior (Auto acompanha o tamanho da janela). O texto e os menus 2D
+continuam na resolução original por cima. A variável `EGG_3D_SCALE=1..4` força um valor.
+
+**Texturas suaves.** Em *3D textures*, `Smooth` (padrão) amplia cada textura 4x com interpolação bicúbica quando o 3D
+está acima de 1x: os retratos deixam de ficar pixelados. `Original` mantém os pixels do DS.
+
+**Pacote de texturas HD.** Para trocar uma textura por uma versão sua:
+1. Crie a pasta `mods/textures/dump` ao lado do executável e jogue. Cada textura nova vira `dump/<código>.png`
+   (o código é o mesmo em qualquer PC e qualquer cena em que ela apareça).
+2. Gere as versões HD em `mods/textures/` com `python scripts/texturas_hd.py caminho/mods/textures`
+   (Lanczos; com `--metodo realesrgan --exe realesrgan-ncnn-vulkan.exe` usa IA, melhor para desenho de anime),
+   ou edite/pinte você mesmo no GIMP.
+3. Uma textura em `mods/textures/<código>.png` com 1 a 8 vezes o tamanho original substitui a do jogo. Mesmo tamanho
+   serve para mudar roupa, cor, etc.; maior é HD. O log mostra `gx: texture ... replaced (4x)`.
+
+Cenas paradas (a maior parte do jogo) não são redesenhadas a cada quadro, e o 3D é desenhado em faixas, uma por núcleo
+do processador. Num PC fraco, se ficar lento, baixe a *Internal resolution*.
 
 No Windows, o caminho é o mesmo do Egg of Time (llvm-mingw e SDL3); um guia próprio vem nas próximas etapas.
 
@@ -43,6 +81,8 @@ No Windows, o caminho é o mesmo do Egg of Time (llvm-mingw e SDL3); um guia pr�
 | Toque na tela | Funciona (menus e avanço das falas) |
 | 3D com texturas (os retratos) | **Feito**: os sete formatos de textura do DS; retratos, menus e abertura aparecem |
 | Iluminação 3D | Aproximada (cor do material, sem direção da luz) |
+| ROM traduzida (inglês AGT, PT-BR) | **Feito**: `preparar.py --original`; testado com a tradução PT-BR até a história |
+| 3D em alta resolução | **Feito**: até 4x, texturas suaves e pacote de texturas HD |
 | Som | O driver de som do Egg of Time carrega o áudio do jogo (53 sequências); falta ouvir e conferir |
 | Jogo do começo ao fim | A testar |
 | Modo VS (rede local) | Fora do escopo por enquanto |
@@ -53,7 +93,7 @@ Detalhes do estudo em [docs/ESTUDO.md](docs/ESTUDO.md).
 ## Depuração
 
 Variáveis de ambiente herdadas do Egg of Time, úteis pra testar sem janela (`SDL_VIDEO_DRIVER=dummy`):
-`EGG_SHOTS=pasta` (prints das telas), `EGG_SHOT_MS`, `EGG_SHOT_FROM`, `EGG_AUTOKEYS="ms:TECLA:ms,..."` (teclas e toques automáticos), `EGG_TOUCH_POS`. Novo: `EGG_LOG_GX=1` registra os polígonos 3D de cada quadro.
+`EGG_SHOTS=pasta` (prints das telas), `EGG_SHOT_MS`, `EGG_SHOT_FROM`, `EGG_AUTOKEYS="ms:TECLA:ms,..."` (teclas e toques automáticos), `EGG_TOUCH_POS`. Novo: `EGG_LOG_GX=1` registra os polígonos 3D de cada quadro, `EGG_3D_SCALE` força a escala do 3D, `EGG_LOAD_STATE=arquivo.state` começa de um save state. `EGG_AUTOKEYS` aceita até 512 entradas, `A`, `FF` (acelerar) e `SAVESTATE`.
 
 ## Créditos
 

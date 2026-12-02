@@ -2,6 +2,12 @@
 
 Uso:
     python scripts/preparar.py caminho/da/rom.nds [--checar]
+    python scripts/preparar.py rom_traduzida.nds --original rom_japonesa.nds [--checar]
+
+Com --original, a ROM traduzida (patch em inglês da AGT Team, a sua em PT-BR...) é a que roda, mas
+onde começa e termina cada função vem da ROM japonesa original. O patch de tradução muda um pouco o
+código (fonte de largura variável) e isso confunde a análise do dsd; o código novo que o patch põe
+é achado comparando as duas ROMs e vira função também (veja patch_codigo.py).
 
 Passos:
     1. dsd rom extract  -> extract/   (código e arquivos do jogo, separados)
@@ -58,8 +64,16 @@ def checar(gen):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    if len(args) != 1 or not os.path.isfile(args[0]):
+    argv = sys.argv[1:]
+    original = None
+    if "--original" in argv:
+        i = argv.index("--original")
+        if i + 1 >= len(argv):
+            sys.exit(__doc__)
+        original = os.path.abspath(argv[i + 1])
+        del argv[i:i + 2]
+    args = [a for a in argv if not a.startswith("--")]
+    if len(args) != 1 or not os.path.isfile(args[0]) or (original and not os.path.isfile(original)):
         sys.exit(__doc__)
     rom = os.path.abspath(args[0])
     dsd = achar_dsd()
@@ -68,9 +82,16 @@ def main():
     gen = os.path.join(RAIZ, "gen")
     for pasta in (extract, config, gen):
         shutil.rmtree(pasta, ignore_errors=True)
-    rodar([dsd, "rom", "extract", "--rom", rom, "--output-path", extract])
-    rodar([dsd, "init", "--rom-config", os.path.join(extract, "config.yaml"), "--output-path", config,
+    base = os.path.join(RAIZ, "extract_original") if original else extract
+    shutil.rmtree(base, ignore_errors=True)
+    rodar([dsd, "rom", "extract", "--rom", original or rom, "--output-path", base])
+    rodar([dsd, "init", "--rom-config", os.path.join(base, "config.yaml"), "--output-path", config,
            "--build-path", os.path.join(RAIZ, "build")])
+    if original:
+        rodar([dsd, "rom", "extract", "--rom", rom, "--output-path", extract])
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import patch_codigo
+        patch_codigo.ajustar(base, extract, config)
     recomp = [sys.executable, "-I", os.path.join(RAIZ, "tools", "recomp", "recomp.py"), RAIZ, gen,
               "--extract", extract]
     try:

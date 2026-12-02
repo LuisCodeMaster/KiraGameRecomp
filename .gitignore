@@ -4,6 +4,7 @@
 *.ml[0-9]
 rom/
 extract/
+extract_original/
 config/
 gen/
 build/

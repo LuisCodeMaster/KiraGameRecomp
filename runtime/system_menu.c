@@ -99,6 +99,7 @@ static const char *const descriptions[ROW_COUNT] = {
     [SET_FILTER] = "How the pixels are scaled up.",
     [SET_SHADER] = "RetroArch shaders in mods/shaders.",
     [SET_COLOR] = "Deepens colors toward the SNES.",
+    [SET_TEX3D] = "Smooths the portraits at higher resolutions.",
     [SET_MODS] = "Replacement movies, music and sounds.",
     [SET_FONT_BIG] = "Letter height of the big font's font file.",
     [SET_FONT_SMALL] = "Letter height of the small font's font file.",

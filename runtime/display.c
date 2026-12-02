@@ -36,6 +36,7 @@
 #include <SDL3/SDL.h>
 
 #include "display.h"
+#include "gx.h"
 #include "gfx_font.h"
 #include "gfx_mod.h"
 #include "minimap.h"
@@ -113,6 +114,8 @@ static const float minimap_scales[] = {1.0f / 2, 3.0f / 8, 1.0f / 4}; /* of the 
 static const char *const multiplier_names[] = {"off", "2", "4", "8", "10"};
 static const char *const multiplier_labels[] = {"Disabled", "x2", "x4", "x8", "x10"};
 static const char *const off_names[] = {"off"};
+static const char *const tex3d_names[] = {"original", "smooth"};
+static const char *const tex3d_labels[] = {"Original", "Smooth"};
 static const char *const font_size_names[] = {"default", "3", "3.5", "4", "4.5", "5", "5.5", "6", "6.5", "7", "7.5", "8", "8.5", "9", "9.5", "10", "10.5", "11", "11.5", "12", "12.5", "13", "13.5", "14"};
 static const char *const font_size_labels[] = {"Default", "3 px", "3.5 px", "4 px", "4.5 px", "5 px", "5.5 px", "6 px", "6.5 px", "7 px", "7.5 px", "8 px", "8.5 px", "9 px", "9.5 px", "10 px", "10.5 px", "11 px", "11.5 px", "12 px", "12.5 px", "13 px", "13.5 px", "14 px"};
 static const char **shader_names; /* "off", then shader_key() of each listed shader */
@@ -146,6 +149,8 @@ static Setting settings[SET_COUNT] = {
     [SET_FILTER] = {"filter", "Graphics filter", 4, FILTER_SHARP, filter_names, filter_labels},
     [SET_SHADER] = {"shader", "Shader", 1, 0, off_names, NULL}, /* the list: list_shaders */
     [SET_COLOR] = {"color", "Color", 4, 1, color_names, color_labels},
+    /* Kira Game Recomp: the 3D layer's textures (the portraits) smoothed when drawn larger (gx.c). */
+    [SET_TEX3D] = {"textures3d", "3D textures", 2, 1, tex3d_names, tex3d_labels},
     [SET_MODS] = {"mods", "Mods", 2, 1, onoff_names, onoff_labels}, /* replacement cutscenes and music (movie.c, music.c) */
     /* The letters of a font file in mods/graphics/fonts: 100% fits the font's line (gfx_font.c). */
     [SET_FONT_BIG] = {"fontbig", "Big font size", 24, 0, font_size_names, font_size_labels},
@@ -693,7 +698,8 @@ static inline uint32_t hd_mix(uint32_t c, int weight, uint32_t add, const uint8_
  * premultiplied, so its linear filtering fades the HD art's edges into what is under it), but those beside HD art: their
  * own colour (px), so stretched past its 4x (TrueType letters at a larger view), the art's edge fades into that and not
  * into its own background's colour (a box around each letter on the menus' stone moved from elsewhere). */
-typedef struct HdJob { const VideoHd *src; const uint32_t *px; const uint16_t *palette; const uint8_t *lut; uint32_t *out; int w, h, k, x0, x1, top, y0, y1; } HdJob;
+typedef struct HdJob { const VideoHd *src; const uint32_t *px; const uint16_t *palette; const uint8_t *lut; uint32_t *out; int w, h, k, x0, x1, top, y0, y1;
+                      const uint32_t *gx3d; int gx3d_k; } HdJob;
 
 static void compose_rows(const HdJob *j) {
     int w = j->w, k = j->k, ow = (j->x1 - j->x0) * k;
@@ -702,8 +708,31 @@ static void compose_rows(const HdJob *j) {
     for (int y = j->y0; y < j->y1; y++) {
         for (int x = j->x0; x < j->x1; x++) {
             const VideoHd *r = &j->src[y * w + x];
-            const GfxHdTile *t = r->tile ? gfxmod_tile(r->tile >> 8) : NULL;
             uint32_t *o = j->out + (size_t)(y - j->top) * k * ow + (size_t)(x - j->x0) * k;
+            if ((r->tile & VIDEO_HD_3D) && j->gx3d_k > 1) { /* Kira Game Recomp: the 3D layer at its own scale */
+                int gk = j->gx3d_k, gw = SCREEN_W * gk, cx = (int)(r->tile & 0x1FF), cy = (int)((r->tile >> 9) & 0xFF);
+                uint32_t add = rgb555(r->added), below = 0xFF000000u | rgb555(r->below);
+                if (j->lut) below = hd_mix(below, 16, 0, j->lut);
+                for (int sy = 0; sy < k; sy++) {
+                    const uint32_t *g = j->gx3d + (size_t)(cy * gk + sy * gk / k) * gw + cx * gk;
+                    uint32_t *line = o + sy * ow;
+                    for (int sx = 0; sx < k; sx++) {
+                        uint32_t p = g[sx * gk / k];
+                        if (!p) { line[sx] = below; continue; }
+                        uint32_t c = hd_mix(p & 0xFFFFFFu, r->weight, add, j->lut);
+                        int a = (int)((p >> 24) & 31); /* a translucent polygon's own alpha, over what is under it */
+                        if (a < 31 && r->weight == 16) {
+                            uint32_t m = 0xFF000000u;
+                            for (int ch = 0; ch < 24; ch += 8)
+                                m |= (((c >> ch & 0xFF) * (uint32_t)(a + 1) + (below >> ch & 0xFF) * (uint32_t)(31 - a)) / 32) << ch;
+                            c = m;
+                        }
+                        line[sx] = c;
+                    }
+                }
+                continue;
+            }
+            const GfxHdTile *t = r->tile && !(r->tile & VIDEO_HD_3D) ? gfxmod_tile(r->tile >> 8) : NULL;
             if (!t) {
                 int beside = (x > 0 && r[-1].tile) || (x + 1 < w && r[1].tile) || (y > 0 && r[-w].tile) ||
                              (y + 1 < j->h && r[w].tile);
@@ -782,7 +811,10 @@ static void compose_hd(const HdJob *job) {
 /* The screen's sources, when the view draws it from HD art now (not through a shader; Mods on, or the letters of a
  * Steam translation drawn from TrueType). */
 static const VideoHd *hd_source(const View *v, int tex) {
-    if (!hd_frame || !hd_frame->on || view_shader(v) || (!SETTING(SET_MODS) && !gfxfont_extras()) || !gfxmod_hd_scale()) return NULL;
+    int gx3d = hd_frame && hd_frame->gx3d_k > 1 && tex <= 2; /* the 3D layer drawn larger (Kira Game Recomp) */
+    if (!hd_frame || !hd_frame->on || view_shader(v) ||
+        (!gx3d && ((!SETTING(SET_MODS) && !gfxfont_extras()) || !gfxmod_hd_scale())))
+        return NULL;
     return tex == 0 ? hd_frame->top : tex == 1 ? hd_frame->bottom : tex == 2 ? hd_frame->main
            : tex == 3 ? hd_frame->party : tex == 4 ? hd_frame->still : hd_frame->ui;
 }
@@ -818,7 +850,7 @@ static int upload_hd(View *v, int tex, const VideoHd *src, const uint32_t *px, i
         if (!hd_px) return 0;
     }
     compose_hd(&(HdJob){src, px, hd_frame->palette, SETTING(SET_COLOR) ? gamma_lut : NULL, hd_px, w, h, k, at.x, at.x + at.w,
-                        at.y, at.y, at.y + at.h});
+                        at.y, at.y, at.y + at.h, hd_frame->gx3d, hd_frame->gx3d_k});
     SDL_UpdateTexture(hd_tex[tex], &(SDL_Rect){at.x * k, at.y * k, ow, at.h * k}, hd_px, ow * 4);
     return 1;
 }
@@ -849,7 +881,8 @@ static void upload(View *v, int tex, const uint32_t *px, int shown) {
     px = color_corrected(px, w, h);
     const VideoHd *src = shown ? hd_source(v, tex) : NULL;
     SDL_FRect dest = dest_rect(v);
-    int k = src ? SDL_min(gfxmod_hd_scale(), internal_scale(v, &dest)) : 0;
+    if (v == &primary) gx_set_scale(SDL_min(internal_scale(v, &dest), GX_SCALE_MAX)); /* the 3D layer's (gx.c) */
+    int k = src ? SDL_min(SDL_max(gfxmod_hd_scale(), hd_frame->gx3d_k), internal_scale(v, &dest)) : 0;
     if (k && v == &primary) gfxfont_view_scale(k); /* letters are drawn for the main window's scale */
     SDL_Rect part; /* only where it has HD art: that is drawn over the screen */
     v->hd_k[tex] = k > 1 && hd_part(src, w, h, &part) && upload_hd(v, tex, src, px, k, part) ? k : 0;
@@ -1203,6 +1236,7 @@ void display_event(const SDL_Event *e) {
 int display_init(void) {
     snprintf(ini_path, sizeof ini_path, "%seggoftime.ini", rt_data_dir());
     load_settings();
+    gx_set_smooth(SETTING(SET_TEX3D));
     se_init(steam_path); /* the Steam copy: the menu lists its settings */
     list_steam_languages();
     shader_scan();
@@ -1448,6 +1482,7 @@ void display_setting_set(int id, int v) {
         reupload = 1;
         break;
     case SET_VSYNC: SDL_SetRenderVSync(primary.ren, v); break;
+    case SET_TEX3D: gx_set_smooth(v); break;
     case SET_FILTER:
     case SET_COLOR: reupload = 1; break;
     }

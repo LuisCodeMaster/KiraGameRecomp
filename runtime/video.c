@@ -275,6 +275,8 @@ static VideoHd present_hd_main[VIDEO_LINE_MAX * VIDEO_ROWS_MAX], present_hd_part
     present_hd_still[VIDEO_LINE_MAX * VIDEO_ROWS_MAX], present_hd_ui[VIDEO_LINE_MAX * VIDEO_ROWS_MAX];
 static uint16_t present_palette[RT_PALETTE_SIZE / 2];
 static int present_hd_on;
+static uint32_t present_gx3d[SCREEN_W * GX_SCALE_MAX * SCREEN_H * GX_SCALE_MAX]; /* the 3D layer, at present_gx3d_k */
+static int present_gx3d_k = 1;
 
 static inline uint8_t vr8(uint8_t **t, uint32_t mask, uint32_t off) {
     off &= mask;
@@ -2434,6 +2436,7 @@ static void render_engine_line(Engine *e, int y, uint32_t *out) {
          * pixel's alpha; for the age selector's shifted picture (sel_shift), also drawn with its ring. */
         static uint16_t line3d[2][VIDEO_LINE_MAX];
         static uint8_t alpha3d[2][VIDEO_LINE_MAX];
+        static int16_t col3d[VIDEO_LINE_MAX]; /* Kira Game Recomp: the 3D layer's column each pixel shows (-1: none) */
         int is3d = e->id == 0 && (dispcnt & 0x108) == 0x108 && mode != 6;
         if (is3d) {
             const uint32_t *g = gx_line(ly);
@@ -2444,6 +2447,7 @@ static void render_engine_line(Engine *e, int y, uint32_t *out) {
                     uint32_t p = g && sx < SCREEN_W ? g[sx] : 0;
                     line3d[k][x] = p ? (uint16_t)((p & 0x7FFF) | OPAQUE) : 0;
                     alpha3d[k][x] = (uint8_t)((p >> 16) & 31);
+                    if (!k) col3d[x] = sx < SCREEN_W ? (int16_t)sx : -1;
                 }
             }
         }
@@ -2787,6 +2791,25 @@ static void render_engine_line(Engine *e, int y, uint32_t *out) {
                 if (layer[0] == 4 && (o->under[x] & OPAQUE) && (layer[1] > 3 || o->under_prio[x] <= pr[layer[1]]))
                     below = o->under[x] & 0x7FFF;
                 VideoHd r = s ? (VideoHd){s, h->pal[x], (uint8_t)weight, added, below} : (VideoHd){0};
+                /* Kira Game Recomp: the 3D layer drawn at a higher resolution (gx.c), where it is on top, or would
+                 * be with a polygon there (its edges then reach past the native pixels it covers): the display
+                 * draws its pixels there, and where they are empty what is under them (VIDEO_HD_3D). */
+                if (!s && is3d && !pass && !e->sel_shift && ly >= 0 && ly < SCREEN_H && dst[x] && !cut && !to_still && col3d[x] >= 0 && gx_scale() > 1 &&
+                    (bgs & 1) && (ctl & 1)) {
+                    int top_prio = found == 0 || layer[0] == 5 ? 4 : layer[0] == 4 ? o->prio[x] : pr[layer[0]];
+                    uint32_t code = VIDEO_HD_3D | (uint32_t)ly << 9 | (uint32_t)col3d[x];
+                    if (layer[0] == 0) {
+                        uint16_t under3d = found > 1 ? col[1] : backdrop;
+                        r = (VideoHd){code, 0, (uint8_t)(blended ? weight : 16), blended ? added : 0, under3d};
+                        if (!blended && (ctl & 0x20) && first && (effect == 2 || effect == 3)) r.weight = (uint8_t)weight, r.added = added, r.below = c;
+                    } else if (top_prio > pr[0] || (top_prio == pr[0] && layer[0] != 4)) {
+                        r = (VideoHd){code, 0, 16, 0, c};
+                        if ((ctl & 0x20) && (bldcnt & 1) && (effect == 2 || effect == 3)) {
+                            r.weight = (uint8_t)(16 - evy);
+                            r.added = effect == 2 ? blend(0x7FFF, 0, evy, 0) : 0;
+                        }
+                    }
+                }
                 if (to_still) hd_still[FROW(e, y) + x] = r, hd[x] = (VideoHd){0};
                 else hd[x] = r;
             }
@@ -2856,7 +2879,7 @@ advance:
 }
 
 void video_render_line(int line) {
-    if (line == 0) hd_on = gfxmod_hd_scale() > 0, gx_frame_start();
+    if (line == 0) hd_on = gfxmod_hd_scale() > 0 || gx_scale() > 1, gx_frame_start();
     for (int i = 0; i < 2; i++) {
         Engine *e = &engines[i];
         if (line == 0) engine_frame_start(e);
@@ -2971,6 +2994,7 @@ void video_end_frame(void) {
         ui_to_edges(w, rows, SDL_max(rows - (SDL_GetAtomicInt(&party_wanted) ? VIDEO_SLIDE_ROWS : 0), 0));
     }
     present_hd_on = hd_on;
+    present_gx3d_k = hd_on ? gx_copy_hd(present_gx3d) : 1;
     if (hd_on) {
         const VideoHd *ht = hd_frame[a_top ? 0 : 1], *hb = hd_frame[a_top ? 1 : 0];
         for (int y = 0; y < SCREEN_H; y++) {
@@ -3048,6 +3072,8 @@ int video_copy_frame(uint32_t *top, uint32_t *bottom, uint32_t *main, int *main_
         if (present_still_on) memcpy(hd->still, present_hd_still, (size_t)w * h * sizeof *present_hd_still);
         if (present_ui_on) memcpy(hd->ui, present_hd_ui, (size_t)w * present_ui_h * sizeof *present_hd_ui);
         memcpy(hd->palette, present_palette, sizeof present_palette);
+        hd->gx3d_k = hd->gx3d ? present_gx3d_k : 1;
+        if (hd->gx3d_k > 1) memcpy(hd->gx3d, present_gx3d, (size_t)SCREEN_W * SCREEN_H * hd->gx3d_k * hd->gx3d_k * 4);
     }
     SDL_UnlockMutex(present_lock);
     return w;

@@ -24,6 +24,7 @@
 #include "steam_text.h"
 #include "system_menu.h"
 #include "ui_text.h"
+#include "gx.h"
 #include "video.h"
 
 static SDL_AtomicInt game_finished;
@@ -220,7 +221,7 @@ static int SDLCALL game_thread(void *arg) {
 #define AUTO_MENU (1u << 22)
 #define AUTO_HOST (AUTO_TOUCH | AUTO_SAVE | AUTO_LOAD | AUTO_LAYOUT | AUTO_SWAP | AUTO_FILTER | AUTO_ESC | AUTO_REBOOT | AUTO_FF | AUTO_MENU)
 typedef struct AutoKey { Uint64 at, until; uint32_t key; } AutoKey;
-static AutoKey autokeys[64];
+static AutoKey autokeys[512];
 static int autokey_count;
 
 static void parse_autokeys(const char *spec) {
@@ -263,7 +264,8 @@ static uint32_t ui_px[VIDEO_LINE_MAX * VIDEO_ROWS_MAX];     /* main screen's UI 
 static VideoHd hd_top[SCREEN_W * SCREEN_H], hd_bottom[SCREEN_W * SCREEN_H], hd_main[VIDEO_LINE_MAX * VIDEO_ROWS_MAX],
     hd_party[VIDEO_LINE_MAX * VIDEO_ROWS_MAX], hd_still[VIDEO_LINE_MAX * VIDEO_ROWS_MAX], hd_ui[VIDEO_LINE_MAX * VIDEO_ROWS_MAX];
 static uint16_t hd_palette[RT_PALETTE_SIZE / 2];
-static VideoHdFrame hd = {hd_top, hd_bottom, hd_main, hd_party, hd_still, hd_ui, hd_palette, 0};
+static uint32_t hd_gx3d[SCREEN_W * GX_SCALE_MAX * SCREEN_H * GX_SCALE_MAX];
+static VideoHdFrame hd = {hd_top, hd_bottom, hd_main, hd_party, hd_still, hd_ui, hd_palette, 0, hd_gx3d, 1};
 static int party_on, still_on, ui_on;
 
 
@@ -517,7 +519,7 @@ int main(int argc, char **argv) {
             shown_t = frame_t;
             frame_t = beat(&frame_beat, frame_t, game_period);
             main_w = video_copy_frame(top_px, bottom_px, main_px, &main_h, party_px, &party_on, still_px, &still_on, ui_px, &ui_on,
-                                      gfxmod_hd_scale() ? &hd : NULL);
+                                      gfxmod_hd_scale() || gx_scale() > 1 ? &hd : NULL);
             if (cam_cut || !display_camera_smoothing()) {
                 glide_x = glide_y = (Glide){0};
             } else {

@@ -27,8 +27,17 @@ typedef struct VideoHd {
     uint16_t added;    /* BGR555 added to it (blending, brightness) */
     uint16_t below;    /* BGR555 under it: shown where the HD art is transparent */
 } VideoHd;
+/* Kira Game Recomp: a VideoHd.tile with this bit is the 3D layer drawn at a higher resolution (gx.c), row << 9 |
+ * column of the layer's native pixel; weight and added as for HD art, below where the layer is empty. */
+#define VIDEO_HD_3D 0x80000000u
 /* The shown screens' sources (as video_copy_frame's buffers) and the palette RAM of the frame. */
-typedef struct VideoHdFrame { VideoHd *top, *bottom, *main, *party, *still, *ui; uint16_t *palette; int on; } VideoHdFrame;
+typedef struct VideoHdFrame {
+    VideoHd *top, *bottom, *main, *party, *still, *ui;
+    uint16_t *palette;
+    int on;
+    uint32_t *gx3d; /* the 3D layer at gx3d_k times its size (256k x 192k), for VIDEO_HD_3D sources */
+    int gx3d_k;     /* 1: none */
+} VideoHdFrame;
 
 /* VRAM as seen by the CPU (0x06000000-0x06FFFFFF); NULL where no bank is mapped. */
 uint8_t *video_vram_ptr(uint32_t addr);
