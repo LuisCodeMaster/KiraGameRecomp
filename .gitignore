@@ -25,3 +25,4 @@ android/app/build/
 android/app/.cxx/
 android/local.properties
 android/.idea/
+libeggoftime_game.so
