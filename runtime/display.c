@@ -148,7 +148,7 @@ static Setting settings[SET_COUNT] = {
     [SET_VSYNC] = {"vsync", "V-Sync", 2, 1, onoff_names, onoff_labels},
     [SET_FILTER] = {"filter", "Graphics filter", 4, FILTER_SHARP, filter_names, filter_labels},
     [SET_SHADER] = {"shader", "Shader", 1, 0, off_names, NULL}, /* the list: list_shaders */
-    [SET_COLOR] = {"color", "Color", 4, 1, color_names, color_labels},
+    [SET_COLOR] = {"color", "Color", 4, 0, /* the DS's own colors: Kira Game was never on the SNES */ color_names, color_labels},
     /* Kira Game Recomp: the 3D layer's textures (the portraits) smoothed when drawn larger (gx.c). */
     [SET_TEX3D] = {"textures3d", "3D textures", 2, 1, tex3d_names, tex3d_labels},
     [SET_MODS] = {"mods", "Mods", 2, 1, onoff_names, onoff_labels}, /* replacement cutscenes and music (movie.c, music.c) */
@@ -1503,11 +1503,11 @@ uint64_t display_frame_ns(void) {
     return fps ? SDL_NS_PER_SECOND / (uint64_t)fps : 0;
 }
 
-int display_touch(float wx, float wy, int *x, int *y) {
+int display_point(int slot, float wx, float wy, int *x, int *y) {
     int cw, ch, sx, sy;
     float px, py;
     View *v = secondary.win && SDL_GetMouseFocus() == secondary.win ? &secondary : &primary; /* the pointer's window */
-    if (!screen_slot(v, 1, &sx, &sy)) return 0;
+    if (!screen_slot(v, slot, &sx, &sy)) return 0;
     content_size(v, &cw, &ch);
     SDL_RenderCoordinatesFromWindow(v->ren, wx, wy, &px, &py);
     SDL_FRect d = dest_rect(v);
@@ -1517,5 +1517,7 @@ int display_touch(float wx, float wy, int *x, int *y) {
     *y = (int)cy;
     return 1;
 }
+
+int display_touch(float wx, float wy, int *x, int *y) { return display_point(1, wx, wy, x, y); }
 
 void display_capture(const char *path) { snprintf(capture_path, sizeof capture_path, "%s", path); }

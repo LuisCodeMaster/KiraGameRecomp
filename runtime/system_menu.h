@@ -12,6 +12,7 @@ uint32_t sysmenu_input(uint32_t keys);
 int sysmenu_is_open(void); /* any thread */
 /* F1 was pressed: opens the menu wherever the game is, or closes it; taken at the next sysmenu_input. */
 void sysmenu_f1(void);
+void sysmenu_tap(int x, int y); /* a tap on the top screen, in its pixels (touchscreens) */
 /* Keyboard text, keys and gamepad buttons while a text field of the menu is being typed in (RetroAchievements
  * login); returns 1 if the event was used. */
 int sysmenu_text_event(const SDL_Event *e);

@@ -121,7 +121,7 @@ set(RUNTIME_SOURCES
 # Single screen mode: the boot and title screens laid out on the top screen, the top screen alone shown by
 # default, Classic (one-screen) battles by default. OFF keeps the DS's two-screen presentation and defaults,
 # for ports to devices with two screens.
-option(EGG_SINGLE_SCREEN "Lay the game out for one screen" ON)
+option(EGG_SINGLE_SCREEN "Lay the game out for one screen (Chrono Trigger's; Kira Game is played on the touch screen)" OFF)
 if(EGG_SINGLE_SCREEN)
     add_compile_definitions(EGG_SINGLE_SCREEN=1)
 else()

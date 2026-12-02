@@ -24,6 +24,8 @@ int display_key(SDL_Scancode sc);
 void display_event(const SDL_Event *e);
 /* Pointer position in the window it is over -> bottom-screen pixel, when the bottom screen is shown there. */
 int display_touch(float wx, float wy, int *x, int *y);
+/* A window point in screen slot 0 (top, where the System Settings are drawn) or 1 (bottom), in native pixels. */
+int display_point(int slot, float wx, float wy, int *x, int *y);
 /* Shows text in the window's message box for ms milliseconds (replacing any current message). */
 void display_message(const char *text, unsigned ms);
 /* Shows a popup in the window's top right corner for ms milliseconds (replacing any current one), sliding in and out:

@@ -67,6 +67,8 @@
 #define ROW_STEAM_PATH (SET_COUNT + 6) /* the Connect Steam version page's first row */
 #define ROW_COUNT (SET_COUNT + 7)
 #define ROW_RESET CTL_COUNT /* the Controls page's last row */
+#define ROW_Y 27
+#define ROW_PITCH 17
 #define ROWS_SHOWN 8        /* between the header and the footer */
 #define CH_SLOT 2           /* rows an achievement takes on the RetroAchievements page */
 #define CH_PAGE (ROWS_SHOWN / CH_SLOT - 1)
@@ -291,6 +293,29 @@ static void cheevos_input(uint32_t act) {
     }
 }
 
+/* A tap on the top screen while the menu is open (touchscreens: Android), in its native pixels; -1: none.
+ * Read by input() as the keys it stands for. */
+static int tap_x = -1, tap_y = -1, last_lw = 112;
+void sysmenu_tap(int x, int y) { tap_x = x, tap_y = y; }
+
+static uint32_t tap_keys(void) {
+    int x = tap_x, y = tap_y;
+    tap_x = tap_y = -1;
+    if (x < 0) return 0;
+    if (confirm) return y >= 150 ? KEY_B : (yes = 1, KEY_A); /* the box: yes; below it: no */
+    if (y < 24) return x >= 224 ? (y < 12 ? KEY_UP : KEY_DOWN) : 0; /* the scroll arrows */
+    if (y >= ROW_Y + ROWS_SHOWN * ROW_PITCH) return KEY_B; /* the footer: back / close */
+    if (controls_page || cheevos_page) return 0;
+    int rows[ROW_COUNT], n = page_rows(rows), r = top + (y - ROW_Y) / ROW_PITCH;
+    if (y < ROW_Y || r >= n) return 0;
+    if (rows[r] != cursor) {
+        cursor = rows[r];
+        return 0;
+    }
+    if (rows[r] >= SET_COUNT || x < last_lw + 10) return KEY_A; /* an action, or the label */
+    return x < last_lw + 10 + (240 - last_lw) / 3 ? KEY_LEFT : KEY_RIGHT;
+}
+
 static uint32_t input(uint32_t keys) {
     uint32_t pressed = keys & ~prev_keys;
     Uint64 now = SDL_GetTicks();
@@ -308,7 +333,8 @@ static uint32_t input(uint32_t keys) {
         blocked &= keys;
         return (keys & ~blocked) | (now < resume_until ? KEY_START : 0);
     }
-    uint32_t dirs = keys & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT), act = pressed;
+    uint32_t tapped = tap_keys();
+    uint32_t dirs = keys & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT), act = pressed | tapped;
     if (pressed & dirs) {
         repeat_at = now + REPEAT_DELAY_MS;
     } else if (dirs && now >= repeat_at) {
@@ -511,8 +537,6 @@ static void b_sign(uint32_t *s, int cx, int cy) {
 #define YELLOW rgb(248, 240, 88) /* the game's chosen value */
 #define TEAL rgb(24, 198, 173)   /* the game's cursor frame */
 
-#define ROW_Y 27
-#define ROW_PITCH 17
 #define ROW_H 16
 
 /* A small arrow in the header's right end: up (dir -1) or down (+1), lit when more rows lie that way. */
@@ -851,6 +875,7 @@ void sysmenu_draw(uint32_t *s) {
         int lw = 112;
         for (int r = 0; r < n; r++) lw = SDL_max(lw, ui_text_width(row_title(rows[r])) + 12);
         lw = SDL_min(lw, 140);
+        last_lw = lw;
         for (int r = top; r < n && r < top + ROWS_SHOWN; r++) {
             int i = rows[r], y = ROW_Y + (r - top) * ROW_PITCH, ty = y + 4, sel = i == cursor;
             Rect lr = {6, y, lw, ROW_H}, vr = {lw + 10, y, 240 - lw, ROW_H};

@@ -362,7 +362,7 @@ static int SDLCALL compile_worker(void *slot_ptr) {
         /* The flags of the developer build's game library (CMakeLists.txt), without debug info. */
         const char *args[32];
         int k = cc_command(args);
-        static const char *const flags[] = {"-std=c11", "-O1", "-w", "-fwrapv", "-DNDEBUG", "-DEGG_SINGLE_SCREEN=1",
+        static const char *const flags[] = {"-std=c11", "-O1", "-w", "-fwrapv", "-DNDEBUG", EGG_SINGLE_SCREEN ? "-DEGG_SINGLE_SCREEN=1" : "-DEGG_SINGLE_SCREEN=0",
                                             "-DRT_GAME_LIB",
 #ifndef _WIN32
                                             "-fPIC",
@@ -429,7 +429,11 @@ static int SDLCALL build_thread(void *unused) {
 
     set_step("Linking the game");
     char lib[1024];
+#ifdef SDL_PLATFORM_ANDROID
+    snprintf(lib, sizeof lib, "libeggoftime_game.so"); /* in the APK's native libraries: found by name */
+#else
     data_path(lib, sizeof lib, GAME_LIBRARY);
+#endif
     const char **link = SDL_calloc((size_t)b.source_count + 16, sizeof *link);
     char (*objs)[1024] = SDL_calloc((size_t)b.source_count, sizeof *objs);
     int k = cc_command(link);

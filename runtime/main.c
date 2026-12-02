@@ -57,6 +57,14 @@ static void make_mod_folders(void) {
 }
 
 static void find_dirs(void) {
+#ifdef SDL_PLATFORM_ANDROID
+    /* The app's own storage: saves, settings, states and mods; the game library comes in the APK. */
+    const char *internal = SDL_GetAndroidInternalStoragePath();
+    snprintf(install_dir, sizeof install_dir, "%s/", internal ? internal : ".");
+    snprintf(data_dir, sizeof data_dir, "%s", install_dir);
+    make_mod_folders();
+    return;
+#endif
     const char *base = SDL_GetBasePath();
     snprintf(install_dir, sizeof install_dir, "%s", base ? base : "");
     snprintf(data_dir, sizeof data_dir, "%s", install_dir);
@@ -335,6 +343,9 @@ static SDL_Gamepad *first_gamepad(void) {
 
 int main(int argc, char **argv) {
     open_log();
+#ifdef SDL_PLATFORM_ANDROID
+    SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1"); /* Back opens the System Settings, as F1 */
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_Init: %s", SDL_GetError());
         return 1;
@@ -413,6 +424,10 @@ int main(int argc, char **argv) {
             else if (sysmenu_text_event(&e)) continue; /* System Settings > RetroAchievements: typing */
             else if (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
                      e.type == SDL_EVENT_MOUSE_WHEEL) {
+                int mx_, my_; /* a click or tap on the System Settings (top screen) works them, as on a touchscreen */
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT && sysmenu_is_open() &&
+                    display_point(0, e.button.x, e.button.y, &mx_, &my_))
+                    sysmenu_tap(mx_, my_);
                 mouse_used = SDL_GetTicks();
                 if (!SDL_CursorVisible()) SDL_ShowCursor();
             } else if (e.type == SDL_EVENT_WINDOW_MOUSE_ENTER || e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) {
@@ -421,7 +436,7 @@ int main(int argc, char **argv) {
                 if (!SDL_CursorVisible()) SDL_SetCursor(NULL);
             } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && display_key(e.key.scancode)) {
                 continue;
-            } else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F1 && !e.key.repeat) {
+            } else if (e.type == SDL_EVENT_KEY_DOWN && (e.key.scancode == SDL_SCANCODE_F1 || e.key.scancode == SDL_SCANCODE_AC_BACK) && !e.key.repeat) {
                 sysmenu_f1(); /* System Settings, anywhere */
             } else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F5 && !e.key.repeat) {
                 rt_state_request = RT_STATE_SAVE;
@@ -507,6 +522,18 @@ int main(int argc, char **argv) {
             rt_touch_y = ty;
         }
         rt_touch_down = touching;
+        { /* EGG_MENU_TAPS="ms:x,y[;ms:x,y...]": taps on the System Settings (tests of the touch menu) */
+            static const char *menu_taps;
+            static int menu_taps_read;
+            if (!menu_taps_read) menu_taps = getenv("EGG_MENU_TAPS"), menu_taps_read = 1;
+            unsigned ms;
+            int x, y;
+            if (menu_taps && sscanf(menu_taps, "%u:%d,%d", &ms, &x, &y) == 3 && SDL_GetTicks() >= ms) {
+                sysmenu_tap(x, y);
+                menu_taps = strchr(menu_taps, ';');
+                if (menu_taps) menu_taps++;
+            }
+        }
 
         int cam_dx, cam_dy, cam_cut;
         uint64_t frame_t, serial = video_frame_serial(&cam_dx, &cam_dy, &cam_cut, &frame_t);
