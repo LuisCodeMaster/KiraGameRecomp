@@ -102,8 +102,8 @@ static const char *const color_labels[] = {"Original (DS)", "SNES light", "SNES 
 static const float color_exponents[] = {1.0f, 1.1f, 1.2f, 1.4f};
 static const char *const language_names[] = {"english", "french"};
 static const char *const language_labels[] = {"English", "Fran\xC3\xA7" "ais"}; /* each in its own language */
-static const char *const language_jp_names[] = {"japanese", "english"};
-static const char *const language_jp_labels[] = {"\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E", "English"};
+static const char *const language_jp_names[] = {"japanese", "english", "portuguese"};
+static const char *const language_jp_labels[] = {"\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E", "English", "Portugu\xC3\xAAs"};
 static const char *const ff_music_names[] = {"fast", "normal"};
 static const char *const ff_music_labels[] = {"Sped up", "Normal speed"};
 static const char *const ff_sound_names[] = {"all", "music"};
@@ -126,7 +126,7 @@ static char saved_steam_lang[16] = "en", steam_path[1024]; /* as eggoftime.ini h
 static Setting settings[SET_COUNT] = {
     /* The DS's system language, which the game reads at power-on (boot.c): changes apply at the next start. */
     [SET_LANGUAGE] = {"language", "Language", 2, LANGUAGE_ENGLISH, language_names, language_labels},
-    [SET_LANGUAGE_JP] = {"languagejp", "Language", 2, LANGUAGE_JP_JAPANESE, language_jp_names, language_jp_labels},
+    [SET_LANGUAGE_JP] = {"languagejp", "Language", 3, LANGUAGE_JP_PORTUGUESE, language_jp_names, language_jp_labels},
     [SET_WINDOW] = {"window", "Window mode", 3, WINDOW_BORDERLESS, window_names, window_labels},
     [SET_LAYOUT] = {"layout", "Layout", LAYOUT_COUNT, EGG_SINGLE_SCREEN ? LAYOUT_TOP : LAYOUT_STACKED, layout_names, layout_labels}, /* also F2 */
     /* The other DS screen in a window of its own, for a second monitor; the main window shows the top only. */
@@ -1400,8 +1400,12 @@ int display_setting_shown(int id) {
     case SET_LAYOUT: return !secondary.win; /* one screen per window */
     case SET_LANGUAGE: return !RT_JAPAN;
     case SET_LANGUAGE_JP: return RT_JAPAN;
-    case SET_ZOOM_UI: return SETTING(SET_ZOOM) != 0;
-    case SET_FILL: return SETTING(SET_ASPECT) != ASPECT_ORIGINAL || SETTING(SET_ZOOM);
+    /* Chrono Trigger's: its field camera, minimap and front end (patches.c) are not Kira Game's */
+    case SET_ZOOM:
+    case SET_ZOOM_UI:
+    case SET_FILL:
+    case SET_SKIP_LOGOS:
+    case SET_SKIP_MOVIE: return 0;
     case SET_STEAM:
     case SET_STEAM_ACHIEVEMENTS:
     case SET_STEAM_MOVIES:
@@ -1409,9 +1413,9 @@ int display_setting_shown(int id) {
     case SET_STEAM_SOUNDS:
     case SET_STEAM_TEXT: return se_available();
     case SET_STEAM_LANG: return se_available() && SETTING(SET_STEAM_TEXT);
-    case SET_MINIMAP: return minimap_allowed(&primary);
+    case SET_MINIMAP:
     case SET_MINIMAP_SIZE:
-    case SET_MINIMAP_BG: return SETTING(SET_MINIMAP) && minimap_allowed(&primary);
+    case SET_MINIMAP_BG: return 0;
     case SET_SHADER: return settings[SET_SHADER].count > 1;
     case SET_FONT_BIG: return SETTING(SET_MODS) && gfxfont_has_ttf(0);
     case SET_FONT_SMALL: return SETTING(SET_MODS) && gfxfont_has_ttf(1);
@@ -1428,6 +1432,7 @@ const char *display_steam_text_language(void) {
 
 int display_ui_language(void) {
     int l = ui_language_of(display_steam_text_language());
+    if (l < 0 && RT_JAPAN && SETTING(SET_LANGUAGE_JP) == LANGUAGE_JP_PORTUGUESE) return LANGUAGE_ID_PORTUGUESE;
     return l >= 0 ? l : display_language();
 }
 

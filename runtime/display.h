@@ -46,7 +46,8 @@ enum { SET_LANGUAGE, SET_LANGUAGE_JP, SET_WINDOW, SET_LAYOUT, SET_SECOND, SET_RE
 #define SET_STEAMS SET_STEAM      /* the first of the Steam version's, up to the cheats */
 #define SET_CHEATS SET_CHEAT_EXP /* the first cheat */
 enum { LANGUAGE_ENGLISH, LANGUAGE_FRENCH }; /* SET_LANGUAGE values: the USA and European games' languages */
-enum { LANGUAGE_JP_JAPANESE, LANGUAGE_JP_ENGLISH }; /* SET_LANGUAGE_JP values: the Japanese game's */
+enum { LANGUAGE_JP_JAPANESE, LANGUAGE_JP_ENGLISH, LANGUAGE_JP_PORTUGUESE }; /* Portuguese: the game runs in Japanese (the
+                                                                     * PT-BR patch replaces its text), the menu in PT-BR */ /* SET_LANGUAGE_JP values: the Japanese game's */
 /* SET_FONT_BIG / SET_FONT_SMALL: 0 the font's default (its font.ini, else what fits the line), else the letters'
  * height in half pixels, FONT_SIZE_MIN2 + value - 1 (gfx_font.c). */
 #define FONT_SIZE_MIN2 6

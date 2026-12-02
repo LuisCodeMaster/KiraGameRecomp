@@ -5,7 +5,8 @@
  * and the game's screens' language with its translation: never the firmware's). */
 enum {
     LANGUAGE_ID_JAPANESE, LANGUAGE_ID_ENGLISH, LANGUAGE_ID_FRENCH, LANGUAGE_ID_GERMAN, LANGUAGE_ID_ITALIAN,
-    LANGUAGE_ID_SPANISH, LANGUAGE_ID_CHINESE_S, LANGUAGE_ID_KOREAN, LANGUAGE_ID_CHINESE_T
+    LANGUAGE_ID_SPANISH, LANGUAGE_ID_CHINESE_S, LANGUAGE_ID_KOREAN, LANGUAGE_ID_CHINESE_T,
+    LANGUAGE_ID_PORTUGUESE /* the PT-BR translation's menu: never the firmware's */
 };
 
 /* The language id of a Steam translation's code (its Localize folder: "de", "zh-Hans"...); -1 unknown. */

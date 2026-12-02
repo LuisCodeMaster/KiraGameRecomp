@@ -73,7 +73,7 @@
 
 static const char *const descriptions[ROW_COUNT] = {
     [SET_LANGUAGE] = "Game text. Applies at the next start.",
-    [SET_LANGUAGE_JP] = "Game text. Applies at the next start.",
+    [SET_LANGUAGE_JP] = "Game text. Applies at the next start.", /* PT: also this menu's */
     [SET_WINDOW] = "How the game window is shown.",
     [SET_LAYOUT] = "Which screens are shown, and how.",
     [SET_SECOND] = "The other screen in its own window.",
@@ -142,6 +142,8 @@ static Uint64 repeat_at, resume_until;
 static int row_shown(int i) {
     if (cheats_page) return i >= SET_CHEATS && i < SET_COUNT;
     if (steam_page) return i == ROW_STEAM_PATH || (i >= SET_STEAMS && i < SET_CHEATS && display_setting_shown(i));
+    /* Kira Game has no Steam release, no battle rewards to cheat and no achievement set: those rows stay out */
+    if (i == ROW_CHEATS || i == ROW_CHEEVOS) return 0;
     return (i >= SET_COUNT && i != ROW_STEAM_PATH) || (i < SET_STEAMS && display_setting_shown(i));
 }
 
@@ -152,7 +154,7 @@ static int page_rows(int *rows) {
     for (int i = 0; i < ROW_COUNT; i++) {
         if (i == ROW_STEAM || i == ROW_STEAM_PATH || !row_shown(i)) continue;
         rows[n++] = i;
-#ifndef __APPLE__ /* the Steam release is for Windows: no copy to connect on macOS */
+#if 0 /* Chrono Trigger's Steam release: Kira Game has none */
         if (!cheats_page && !steam_page && (i == SET_LANGUAGE || i == SET_LANGUAGE_JP)) rows[n++] = ROW_STEAM;
 #endif
     }
