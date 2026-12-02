@@ -59,6 +59,11 @@ android {
             signingConfig = signingConfigs.projeto
         }
     }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true // as .so extraídas em nativeLibraryDir (a RomActivity confere o código do jogo lá)
+        }
+    }
     lint {
         abortOnError = false
     }

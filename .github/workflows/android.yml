@@ -24,7 +24,10 @@ jobs:
       - name: Montar o APK (só o runtime)
         working-directory: android
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --list 2>/dev/null | grep -o "cmake;[0-9.]*" | sort -u | tail -5
+          "$SDKM" "cmake;3.31.6" > /dev/null
           ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk ../KiraGameRecomp-android.apk
       - uses: actions/upload-artifact@v4

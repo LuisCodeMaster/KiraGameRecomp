@@ -14,7 +14,6 @@
         android:allowBackup="true"
         android:theme="@style/AppTheme"
         android:enableOnBackInvokedCallback="false"
-        android:extractNativeLibs="true"
         android:hardwareAccelerated="true">
 
         <!-- Voltar abre o menu do sistema (Configurações), como o F1 no PC -->
