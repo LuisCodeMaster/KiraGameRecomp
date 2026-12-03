@@ -74,6 +74,13 @@ void rt_halt(CPU *cpu);                          /* wait until IE & IF != 0, the
 void rt_intr_wait(CPU *cpu, int discard, uint32_t mask);
 int rt_stop_game(uint32_t timeout_ms); /* host: park the game thread at its next poll; 0 if it did not get there */
 extern uint64_t rt_frame_count;                  /* VBlanks since boot */
+/* Story mode, bottom screen: the controller (0206b44c) clears this byte every frame and sets it on A, which advances
+ * the text; the byte after it is 1 while its skip/back dialog is open. Its "Tap to continue" has no touch check: the
+ * runtime turns a tap there into A (main.c). */
+#define STORY_ADVANCE_FLAG 0x020b439du
+#define STORY_DIALOG_FLAG 0x020b439eu
+extern int rt_watch_log;
+extern volatile uint64_t rt_story_frame;
 
 /* ---- pxi.c: IPC with the (high-level emulated) ARM7 ---- */
 void pxi_reset(void);

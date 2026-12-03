@@ -570,6 +570,13 @@ int main(int argc, char **argv) {
         was_touching = touching;
         if (!touching && rt_frame_count < tap_until) touching = 1, rt_touch_x = tap_x, rt_touch_y = tap_y;
         rt_touch_down = touching;
+        /* Story mode: "Tap to continue." has no touch check in the game (only A advances the text). A tap on the
+         * bottom screen above its two buttons, while that screen runs and its skip dialog is closed, is A. */
+        static uint64_t story_a_until;
+        if (touching && rt_frame_count == tap_until - TAP_FRAMES && rt_touch_y < 152 && rt_frame_count - rt_story_frame <= 3 &&
+            !rt_main_ram[STORY_DIALOG_FLAG & (RT_MAIN_RAM_SIZE - 1)])
+            story_a_until = rt_frame_count + TAP_FRAMES;
+        if (rt_frame_count < story_a_until) rt_keys |= KEY_A;
         { /* EGG_MENU_TAPS="ms:x,y[;ms:x,y...]": taps on the System Settings (tests of the touch menu) */
             static const char *menu_taps;
             static int menu_taps_read;

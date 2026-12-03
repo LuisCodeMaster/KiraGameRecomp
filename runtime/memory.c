@@ -13,8 +13,14 @@ uint8_t rt_oam[RT_OAM_SIZE];
 uint8_t rt_vram[RT_VRAM_SIZE];
 uint8_t rt_io[RT_IO_SIZE];
 uint32_t rt_watch_word = ~0u;
+int rt_watch_log;
+volatile uint64_t rt_story_frame;
 
 void rt_watch_hit(uint32_t a, uint32_t v, int size) {
+    if (!rt_watch_log) { /* the story's bottom-screen controller clears its "advance" flag on every frame it runs */
+        if (a == STORY_ADVANCE_FLAG && v == 0) rt_story_frame = rt_frame_count;
+        return;
+    }
     CPU *cpu = rt_cur_cpu;
     fprintf(stderr, "[watch] w%d %08x = %x  lr=%08x calls:", size * 8, a, v, cpu ? cpu->r[14] : 0);
     for (uint32_t i = cpu ? cpu->ret_depth : 0, n = 0; i > 0 && n < 8; i--, n++) fprintf(stderr, " %08x", cpu->ret_stack[i - 1]);

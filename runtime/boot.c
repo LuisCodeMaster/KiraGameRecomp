@@ -111,7 +111,8 @@ void rt_boot(CPU *cpu) {
     rt_log("boot: ARM9 0x%x bytes at 0x%08x, entry 0x%08x", arm9_size, arm9_addr, arm9_entry);
     rt_ret_push(cpu, 0);
     if (getenv("EGG_SELFTEST")) rt_selftest(cpu);
-    if (getenv("EGG_WATCH_WRITE")) rt_watch_word = (uint32_t)strtoul(getenv("EGG_WATCH_WRITE"), NULL, 16) & ~3u;
+    if (getenv("EGG_WATCH_WRITE")) rt_watch_word = (uint32_t)strtoul(getenv("EGG_WATCH_WRITE"), NULL, 16) & ~3u, rt_watch_log = 1;
+    else rt_watch_word = STORY_ADVANCE_FLAG & ~3u; /* the story's tap to continue (main.c) */
     RT_CALL_ADDR(arm9_entry, 0);
     rt_fatal(cpu, "ARM9 entry function returned");
 }

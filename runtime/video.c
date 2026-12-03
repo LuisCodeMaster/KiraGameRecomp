@@ -2938,12 +2938,13 @@ static uint32_t hash_words(const uint32_t *p, int n) {
 }
 
 static int line_cached(Engine *e, int y) {
-    if (line_cache_off < 0) line_cache_off = SDL_getenv("EGG_NO_LINE_CACHE") != NULL;
+    /* Off unless asked for (EGG_LINE_CACHE): it missed some portrait changes, leaving stale pixels. */
+    if (line_cache_off < 0) line_cache_off = SDL_getenv("EGG_LINE_CACHE") == NULL || SDL_getenv("EGG_NO_LINE_CACHE") != NULL;
     if (y < 0 || y >= SCREEN_H) return 0;
     LineSig *old = &line_sig[e->id][y];
     /* hd_on only for the 3D layer's resolution: the line's HD sources (hd_frame) stay with its pixels. With HD
      * graphics mods, their tiles are looked up again each frame: drawn. */
-    if (line_cache_off || gfxmod_hd_scale() > 0 || e->margin || e->rows || e->sel_shift || e->party || e->still_bgs || e->obj_stretch ||
+    if (line_cache_off || hd_on || gfxmod_hd_scale() > 0 || e->margin || e->rows || e->sel_shift || e->party || e->still_bgs || e->obj_stretch ||
         e->view_x || e->view_y || e->track_top) {
         old->valid = 0;
         return 0;
@@ -2979,6 +2980,7 @@ void video_render_line(int line) {
     if (line == 0) {
         hd_on = gfxmod_hd_scale() > 0 || gx_scale() > 1;
         frame_dirty = gx_frame_start(); /* a new 3D layer: drawn larger from its own pixels, even where its native ones match */
+        if (line_cache_off < 0) line_cache_off = SDL_getenv("EGG_LINE_CACHE") == NULL || SDL_getenv("EGG_NO_LINE_CACHE") != NULL;
         if (!line_cache_off) frame_vram = hash_vram();
     }
     for (int i = 0; i < 2; i++) {
