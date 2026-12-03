@@ -514,7 +514,16 @@ int main(int argc, char **argv) {
         }
         save_held = save_now;
         load_held = load_now;
-        rt_keys = sysmenu_input(controls_read(pad) | (autok & ~AUTO_HOST));
+        /* Touchscreens (phones) have no A button, which the story's text waits for: a touch on the top screen,
+         * which the DS cannot touch, is A while it is held. */
+        uint32_t top_a = 0;
+        {
+            float tx_f, ty_f;
+            int px_, py_;
+            if ((SDL_GetMouseState(&tx_f, &ty_f) & SDL_BUTTON_LMASK) && !sysmenu_is_open() && display_point(0, tx_f, ty_f, &px_, &py_))
+                top_a = KEY_A;
+        }
+        rt_keys = sysmenu_input(controls_read(pad) | (autok & ~AUTO_HOST) | top_a);
         /* Fast forward (2x) while its key or button is held (default: Left Shift, the right trigger). */
         int ff = controls_held(pad, CTL_FAST_FORWARD) || (autok & AUTO_FF);
         rt_set_speed(ff ? 2 : 1);
@@ -577,12 +586,6 @@ int main(int argc, char **argv) {
         int cam_dx, cam_dy, cam_cut;
         uint64_t frame_t, serial = video_frame_serial(&cam_dx, &cam_dy, &cam_cut, &frame_t);
         int new_frame = serial != shown_serial;
-        /* The same picture as the last frame (video's line cache drew nothing): the textures already hold it, so
-         * neither the copy nor the upload (at 4x, the composing of the 3D layer) is done again. After the System
-         * Settings, which drew over the screen, it is. */
-        static int menu_was_shown;
-        int same_picture = new_frame && !menu_was_shown && !video_frame_changed();
-        menu_was_shown = sysmenu_is_open();
         if (new_frame) {
             if (shown_serial && frame_t > shown_t) { /* measured game frame period */
                 game_period = (game_period * 7 + SDL_clamp(frame_t - shown_t, 8000000u, 34000000u)) / 8;
@@ -590,8 +593,7 @@ int main(int argc, char **argv) {
             shown_serial = serial;
             shown_t = frame_t;
             frame_t = beat(&frame_beat, frame_t, game_period);
-            if (!same_picture)
-                main_w = video_copy_frame(top_px, bottom_px, main_px, &main_h, party_px, &party_on, still_px, &still_on, ui_px, &ui_on,
+            main_w = video_copy_frame(top_px, bottom_px, main_px, &main_h, party_px, &party_on, still_px, &still_on, ui_px, &ui_on,
                                           gfxmod_hd_scale() || gx_scale() > 1 ? &hd : NULL);
             if (cam_cut || !display_camera_smoothing()) {
                 glide_x = glide_y = (Glide){0};
@@ -617,7 +619,6 @@ int main(int argc, char **argv) {
             memcpy(top_px, main_px, sizeof top_px); /* layouts other than top-only show it too */
             new_frame = 1;
         }
-        if (same_picture && !sysmenu_is_open()) new_frame = 0;
         display_frame(screens, party_on ? party_px : NULL, still_on ? still_px : NULL, ui_on ? ui_px : NULL, main_w, main_h, new_frame, lag_x, lag_y,
                       hd.on && !sysmenu_is_open() ? &hd : NULL);
         presented++;

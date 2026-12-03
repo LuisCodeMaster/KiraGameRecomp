@@ -46,8 +46,8 @@ void video_vramcnt_written(void);
  * as last frame, a line shows the same pixels (the line cache in video_render_line). */
 extern uint32_t video_epoch;
 extern int video_po_dirty;
-/* The last published frame differs from the one before it (the line cache drew something): 0, the display keeps
- * what it uploaded. */
+/* Some frame published since the last call drew something (the line cache): 0, the display keeps what it
+ * uploaded. Clears the flag: call it once per frame the display takes. */
 int video_frame_changed(void); /* palette or OAM written since the last line drawn */
 void video_affine_ref_written(int engine, int bg); /* BGxX/BGxY written: reload the internal reference */
 

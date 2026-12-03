@@ -2911,8 +2911,24 @@ static LineSig line_sig[2][SCREEN_H];
  * mostly unchanged, so their content is compared, not their writes. Changed mid-frame, the line still differs:
  * the hash is taken again whenever a write to them is seen (palette_oam_writes, memory.c). */
 static uint32_t frame_palette[2], frame_oam[2];
+/* VRAM's content, hashed at each frame's first line: the game writes it through paths that video_epoch does not see
+ * (stores the recompiled code makes directly, DMA), so its words are compared. A change made in the middle of a frame
+ * shows from the next one. */
+static uint32_t frame_vram;
+
+static uint32_t hash_vram(void) {
+    const uint64_t *p = (const uint64_t *)(const void *)rt_vram;
+    uint64_t a = 0, b = 0, c = 0, d = 0;
+    for (size_t i = 0; i + 4 <= RT_VRAM_SIZE / 8; i += 4) {
+        a = (a ^ p[i]) * 0x100000001B3ull, b = (b ^ p[i + 1]) * 0x100000001B3ull;
+        c = (c ^ p[i + 2]) * 0x100000001B3ull, d = (d ^ p[i + 3]) * 0x100000001B3ull;
+    }
+    uint64_t h = a ^ (b << 1) ^ (c << 2) ^ (d << 3);
+    return (uint32_t)(h ^ h >> 32);
+}
 static int line_cache_off = -1;
-/* This frame drew anything (a line, a new 3D layer): if not, the display keeps the frame it has (present_changed). */
+/* This frame drew anything (a line, a new 3D layer). present_changed: some frame published since the display's last
+ * copy did; if none, the display keeps the picture it has. */
 static int frame_dirty = 1, present_changed = 1;
 
 static uint32_t hash_words(const uint32_t *p, int n) {
@@ -2939,7 +2955,7 @@ static int line_cached(Engine *e, int y) {
         memcpy(&now.regs[o], &v, 2);
     }
     now.ref[0] = e->ref_x[0], now.ref[1] = e->ref_y[0], now.ref[2] = e->ref_x[1], now.ref[3] = e->ref_y[1];
-    now.epoch = video_epoch;
+    now.epoch = video_epoch ^ frame_vram;
     now.palette = frame_palette[e->id], now.oam = frame_oam[e->id];
     now.gx = 0;
     uint32_t dispcnt = reg32(e, 0);
@@ -2963,6 +2979,7 @@ void video_render_line(int line) {
     if (line == 0) {
         hd_on = gfxmod_hd_scale() > 0 || gx_scale() > 1;
         frame_dirty = gx_frame_start(); /* a new 3D layer: drawn larger from its own pixels, even where its native ones match */
+        if (!line_cache_off) frame_vram = hash_vram();
     }
     for (int i = 0; i < 2; i++) {
         Engine *e = &engines[i];
@@ -3149,7 +3166,7 @@ void video_end_frame(void) {
     present_dx = frame_dx, present_dy = frame_dy, present_cut = frame_cut;
     present_time = SDL_GetTicksNS();
     present_serial++;
-    present_changed = frame_dirty || line_cache_off;
+    present_changed |= frame_dirty || line_cache_off; /* until the display takes a copy: it may skip frames */
     SDL_UnlockMutex(present_lock);
 }
 
@@ -3185,6 +3202,7 @@ int video_copy_frame(uint32_t *top, uint32_t *bottom, uint32_t *main, int *main_
 int video_frame_changed(void) {
     SDL_LockMutex(present_lock);
     int c = present_changed;
+    present_changed = 0;
     SDL_UnlockMutex(present_lock);
     return c;
 }
