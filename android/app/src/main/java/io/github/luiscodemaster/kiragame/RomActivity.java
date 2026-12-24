@@ -19,11 +19,12 @@ import java.io.OutputStream;
  *  1. a ROM (a sua, com o patch PT-BR);
  *  2. o código do jogo, libeggoftime_game.so, gerado da sua ROM. O APK montado no seu PC já o traz dentro; o APK
  *     público (GitHub) não tem nada do jogo, então pede o arquivo.
- * Com as duas, vai direto ao jogo. Para trocar: Informações do app > Armazenamento > Limpar armazenamento. */
+ * Com as duas, mostra Jogar e os botões para trocar a ROM ou o código (uma versão nova do patch muda os dois); os
+ * saves e as configurações ficam. */
 public class RomActivity extends Activity {
     private static final int PICK_ROM = 1, PICK_LIB = 2;
     private TextView status;
-    private Button pick;
+    private Button pick, swapRom, swapLib;
     private int waiting;
 
     static File gameLib(android.content.Context c) {
@@ -54,20 +55,41 @@ public class RomActivity extends Activity {
         status.setPadding(0, 32, 0, 32);
         pick = new Button(this);
         pick.setOnClickListener(v -> {
-            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            i.addCategory(Intent.CATEGORY_OPENABLE);
-            i.setType("*/*");
-            startActivityForResult(i, waiting);
+            if (waiting == 0) play();
+            else choose(waiting);
         });
+        swapRom = new Button(this);
+        swapRom.setText("Trocar ROM");
+        swapRom.setOnClickListener(v -> choose(PICK_ROM));
+        swapLib = new Button(this);
+        swapLib.setText("Trocar código do jogo");
+        swapLib.setOnClickListener(v -> choose(PICK_LIB));
         box.addView(title);
         box.addView(status);
         box.addView(pick);
+        box.addView(swapRom);
+        box.addView(swapLib);
         setContentView(box);
         next();
     }
 
-    /* O próximo passo: pedir a ROM, pedir o código do jogo ou abrir o jogo. */
+    private void choose(int what) {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, what);
+    }
+
+    private void play() {
+        startActivity(new Intent(this, KiraActivity.class));
+        finish();
+    }
+
+    /* O próximo passo: pedir a ROM, pedir o código do jogo ou mostrar Jogar. */
     private void next() {
+        boolean ready = KiraActivity.romFile(this).length() > 0 && hasLib();
+        swapRom.setVisibility(ready ? android.view.View.VISIBLE : android.view.View.GONE);
+        swapLib.setVisibility(ready ? android.view.View.VISIBLE : android.view.View.GONE);
         if (KiraActivity.romFile(this).length() == 0) {
             waiting = PICK_ROM;
             status.setText("Escolha a ROM do Death Note: Kira Game (a sua cópia, com o patch PT-BR aplicado). "
@@ -79,8 +101,10 @@ public class RomActivity extends Activity {
                     + "(o mesmo patch PT-BR). Ele também fica guardado no app.");
             pick.setText("Escolher libeggoftime_game.so");
         } else {
-            startActivity(new Intent(this, KiraActivity.class));
-            finish();
+            waiting = 0;
+            status.setText("Pronto. Se aplicou uma versão nova do patch, troque a ROM e o código do jogo "
+                    + "(os dois juntos); os saves continuam.");
+            pick.setText("Jogar");
         }
     }
 
@@ -91,11 +115,15 @@ public class RomActivity extends Activity {
         Uri uri = data.getData();
         status.setText("Copiando...");
         pick.setEnabled(false);
+        swapRom.setEnabled(false);
+        swapLib.setEnabled(false);
         new Thread(() -> {
             String erro = request == PICK_ROM ? copy(uri, KiraActivity.romFile(this), "rom")
                                               : copy(uri, gameLib(this), "lib");
             runOnUiThread(() -> {
                 pick.setEnabled(true);
+                swapRom.setEnabled(true);
+                swapLib.setEnabled(true);
                 if (erro == null) next();
                 else status.setText(erro);
             });

@@ -14,7 +14,7 @@ __pycache__/
 # saídas do build e dados do jogador
 rom/
 game/
-mods/
+/mods/
 local_achievements.ini
 *.log
 tools/dsd/

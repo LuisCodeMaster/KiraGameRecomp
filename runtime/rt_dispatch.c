@@ -32,8 +32,13 @@ int rt_game_load(const char *path, const char **error) {
         if ((uint64_t)off + size <= rt_rom.size && SDL_crc32(0, rt_rom.data + off, size) != g->arm9_crc) {
             /* The generated code holds the addresses of the ARM9's texts and tables: another ARM9 (bin.txt
              * changed, ROM made again) runs with the old ones and shows the wrong texts. */
+#ifdef SDL_PLATFORM_ANDROID
+            *error = "o código do jogo (libeggoftime_game.so) foi gerado de outra ROM.\n"
+                     "Abra o app de novo e use Trocar ROM e Trocar código do jogo, com os dois da mesma versão do patch.";
+#else
             *error = "o código do jogo foi gerado de outra ROM (o ARM9 mudou, por exemplo depois de mexer no bin.txt).\n"
                      "Rode de novo: python scripts/preparar.py <esta ROM> --original <ROM japonesa> e compile.";
+#endif
             SDL_UnloadObject(lib);
             return 0;
         }

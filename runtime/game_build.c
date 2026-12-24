@@ -519,8 +519,8 @@ int game_build_prepare(const char *rom_arg) {
     char kit_id_path[1024], lib[1024], id_path[1024], log_path[1024];
     kit_path(kit_id_path, sizeof kit_id_path, "kit/kit.id");
 #ifdef SDL_PLATFORM_ANDROID
-    /* The game code: inside the APK (built with the ROM's extraction), else the copy the app took in at its first
-     * start (game/libeggoftime_game.so, chosen by the player: the public APK has no code of the game). */
+    /* The game code: the copy the player chose in the app (game/libeggoftime_game.so: the public APK has no code of
+     * the game), else the one inside the APK (an APK built with the ROM's extraction). */
     data_path(lib, sizeof lib, "game/libeggoftime_game.so");
     SDL_PathInfo lib_info;
     if (!SDL_GetPathInfo(lib, &lib_info)) snprintf(lib, sizeof lib, "libeggoftime_game.so");
